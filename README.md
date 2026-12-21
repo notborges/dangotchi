@@ -1,13 +1,13 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.webp" />
-    <img src="docs/wordmark-light.webp" width="440" alt="dangotchi" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/wordmark-dark.webp" />
+    <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/wordmark-light.webp" width="440" alt="dangotchi" />
   </picture>
 </p>
 
 <p align="center">Little living avatars, made from a name. For people, bots and anything else that needs a face.</p>
 
-<p align="center"><img src="docs/crowd.webp" alt="Sixteen avatars looking around, each made from a name" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/crowd.webp" alt="Sixteen avatars looking around, each made from a name" /></p>
 
 Give it a name and get a 3D character that moves, looks around and reacts. The same name always gives the same one, so there are no images to upload or store.
 
@@ -16,7 +16,7 @@ Give it a name and get a 3D character that moves, looks around and reacts. The s
 ## Install
 
 ```sh
-bun add https://github.com/notborges/dangotchi/releases/download/v0.1.0/dangotchi-0.1.0.tgz
+bun add dangotchi
 ```
 
 Works with npm, pnpm and yarn too. No dependencies.
@@ -100,7 +100,7 @@ Only the name is needed.
 | `label` | the name | The label for screen readers. Use `false` if the name is already next to it. |
 | `advanced` | | Fine-tuning, like `{ eyeSize: 1.1, energy: 0.8 }`. Try them all in the [playground](https://dangotchi.mosi.sh/#playground) and copy the result. |
 
-<p align="center"><img src="docs/finishes.webp" width="800" alt="The ten finishes, in the order above" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/finishes.webp" width="800" alt="The ten finishes, in the order above" /></p>
 
 ### For every avatar
 
@@ -123,13 +123,13 @@ Call a reaction when something happens in your app. Every personality does it di
 
 | | | |
 | --- | --- | --- |
-| <img src="docs/reactions/cheer.webp" width="96" alt="" /> | `cheer()` | When something works. |
-| <img src="docs/reactions/wince.webp" width="96" alt="" /> | `wince()` | When something fails. |
-| <img src="docs/reactions/poke.webp" width="96" alt="" /> | `poke()` | When someone clicks it. `interactive` does this for you. |
-| <img src="docs/reactions/waiting.webp" width="96" alt="" /> | `waiting(true)` | While something loads. It gets bored, and eventually falls asleep. |
-| <img src="docs/reactions/sleep.webp" width="96" alt="" /> | `sleep(true)` | When nobody is around. Wakes up when you pass `false`. |
-| <img src="docs/reactions/follow.webp" width="96" alt="" /> | `follow(element)` | To watch an element or someone typing. |
-| <img src="docs/reactions/lookAway.webp" width="96" alt="" /> | `lookAway(element)` | To look away, like from a password. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/cheer.webp" width="96" alt="" /> | `cheer()` | When something works. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/wince.webp" width="96" alt="" /> | `wince()` | When something fails. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/poke.webp" width="96" alt="" /> | `poke()` | When someone clicks it. `interactive` does this for you. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/waiting.webp" width="96" alt="" /> | `waiting(true)` | While something loads. It gets bored, and eventually falls asleep. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/sleep.webp" width="96" alt="" /> | `sleep(true)` | When nobody is around. Wakes up when you pass `false`. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/follow.webp" width="96" alt="" /> | `follow(element)` | To watch an element or someone typing. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/lookAway.webp" width="96" alt="" /> | `lookAway(element)` | To look away, like from a password. |
 
 Call them on what `dangotchi()` returns, on the `<dango-tchi>` element, or on a `ref` in React and Vue. `follow` and `lookAway` stop when you pass `null`. They never read what is typed.
 

@@ -1,7 +1,6 @@
 {
   "name": "dangotchi",
   "version": "0.1.0",
-  "private": true,
   "description": "Little living avatars, made from a name. For people, bots and anything else that needs a face.",
   "keywords": [
     "avatar",
