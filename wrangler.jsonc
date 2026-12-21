@@ -1,0 +1,9 @@
+// Deploys the website (site/) to dangotchi.mosi.sh as a static-assets-only Worker.
+// Run `bun run site:build`, then `wrangler deploy` from the repository root. The account comes from your
+// wrangler login or CLOUDFLARE_ACCOUNT_ID; forks need their own name and route.
+{
+  "name": "dangotchi-site",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./site/dist" },
+  "routes": [{ "pattern": "dangotchi.mosi.sh", "custom_domain": true }]
+}

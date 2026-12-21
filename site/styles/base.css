@@ -1,0 +1,120 @@
+@font-face {
+  font-family: Nunito;
+  src: url("../fonts/nunito-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: Nunito;
+  src: url("../fonts/nunito-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@property --body {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #d8a6f5;
+}
+
+:root {
+  color-scheme: light dark;
+  --room: light-dark(oklch(from var(--body) 0.9 min(c, 0.075) h), oklch(from var(--body) 0.24 min(c, 0.055) h));
+  --ink: light-dark(oklch(from var(--body) 0.25 min(c, 0.07) h), oklch(from var(--body) 0.96 min(c, 0.02) h));
+  --soft-ink: light-dark(oklch(from var(--body) 0.42 min(c, 0.07) h), oklch(from var(--body) 0.8 min(c, 0.04) h));
+  --lifted: light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.09));
+  --lifted-more: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.17));
+  --panel: light-dark(#fff, oklch(from var(--body) 0.17 min(c, 0.025) h));
+  --well: light-dark(oklch(from var(--body) 0.965 min(c, 0.018) h), oklch(from var(--body) 0.225 min(c, 0.03) h));
+  --well-more: light-dark(oklch(from var(--body) 0.905 min(c, 0.055) h), oklch(from var(--body) 0.34 min(c, 0.06) h));
+  --on-ink: light-dark(#fff, oklch(from var(--body) 0.2 min(c, 0.05) h));
+  --spring: linear(0, 0.32 9%, 0.86 22%, 1.06 32%, 1.09 38%, 1.02 55%, 0.995 70%, 1);
+  font: 500 17px/1.5 Nunito, ui-rounded, system-ui, sans-serif;
+  --edge: clamp(20px, 4.4vw, 64px);
+  transition: --body 0.6s ease;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+*, ::before, ::after { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { background: var(--room); color: var(--ink); overflow-x: clip; }
+a { color: inherit; text-underline-offset: 3px; }
+button, input { font: inherit; color: inherit; border: 0; background: none; padding: 0; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+canvas { display: block; width: 100%; height: 100%; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg .solid { fill: currentColor; }
+
+.sheet { background: var(--panel); }
+.night { color-scheme: dark; background: var(--room); color: var(--ink); }
+
+/* Buttons */
+.pill, .round, .dock button {
+  font-size: 16px;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--lifted);
+  font-weight: 600;
+  transition: background 0.15s, scale 0.35s var(--spring);
+}
+.pill, .dock button { padding: 0 20px; }
+a.pill { display: inline-flex; align-items: center; text-decoration: none; }
+.round { display: grid; flex: none; place-items: center; width: 44px; }
+.pill:hover, .round:hover, .dock button:hover { background: var(--lifted-more); }
+.pill:active, .round:active, .dock button:active { scale: 0.93; }
+.dock [aria-pressed="true"], .dock [aria-pressed="true"]:hover, .strong, .strong:hover { background: var(--ink); color: var(--on-ink); }
+.wide { width: 100%; height: 52px; border-radius: 18px; }
+.panel .pill:not(.strong), .panel .round { background: var(--well); }
+.panel .pill:not(.strong):hover { background: var(--well-more); }
+.link { color: var(--soft-ink); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { color: var(--ink); }
+
+.name { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 12px; container-type: inline-size; }
+.name:has(.round)::before { content: ""; flex: none; width: 44px; }
+.name input {
+  field-sizing: content;
+  min-width: 0;
+  max-width: calc(100% - 104px);
+  padding: 0 24px 6px;
+  border-radius: 28px;
+  background: var(--lifted);
+  text-align: center;
+  font-size: clamp(24px, (100cqw - 170px) / (var(--letters) * 0.58), 84px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  caret-color: var(--body);
+  transition: background 0.2s;
+}
+.name input:hover, .name input:focus { background: var(--lifted-more); outline: 0; }
+.name input::placeholder { color: inherit; opacity: 0.3; }
+.traits { margin-top: 10px; color: var(--soft-ink); font-size: 18px; text-align: center; }
+
+
+[role="switch"] { appearance: none; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: light-dark(oklch(from var(--body) 0.62 min(c, 0.03) h), oklch(from var(--body) 0.45 min(c, 0.03) h)); cursor: pointer; transition: background 0.2s; }
+[role="switch"]::before { content: ""; display: block; width: 24px; height: 24px; border-radius: 12px; background: #fff; transition: translate 0.45s var(--spring), width 0.2s; }
+[role="switch"]:active::before { width: 28px; }
+[role="switch"]:checked { background: var(--ink); }
+[role="switch"]:checked::before { background: var(--on-ink); translate: 20px; }
+[role="switch"]:checked:active::before { translate: 16px; }
+
+
+.chips { flex-wrap: wrap; gap: 6px; }
+.chips label { position: relative; padding: 8px 16px; border-radius: 18px; background: var(--well); font-weight: 600; }
+.chips label:hover { background: var(--well-more); }
+.chips label:has(:checked) { background: var(--ink); color: var(--on-ink); }
+.chips label:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+pre { margin: 14px 0; padding: 18px; border-radius: 20px; background: var(--well); font: 500 13.5px/1.65 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre .string { color: light-dark(oklch(from var(--body) 0.47 max(c, 0.13) h), oklch(from var(--body) 0.82 max(c, 0.1) h)); }
+pre .comment { color: var(--soft-ink); }
+
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+}

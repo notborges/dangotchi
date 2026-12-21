@@ -1,0 +1,54 @@
+import { expect, test } from "bun:test";
+import { bodyNames, character, defaultSettings, temperaments, type TemperamentName } from "dangotchi";
+import { Motion } from "../src/motion/motion";
+import type { Pose } from "../src/motion/pose";
+
+const FRAME = 1 / 60;
+const SETTLING_SECONDS = 12;
+
+function run(motion: Motion, seconds: number, onFrame: (pose: Pose) => void) {
+  for (let time = 0; time < seconds; time += FRAME) onFrame(motion.step(FRAME, defaultSettings));
+}
+
+function isSane(pose: Pose) {
+  const values = Object.values(pose).flat(3).filter((value) => typeof value === "number");
+  return values.every(Number.isFinite) && pose.stretch > 0.4 && pose.stretch < 1.8 && pose.height > -1 && pose.height < 80;
+}
+
+test("whatever happens to it, it stays in one piece and settles down again", () => {
+  for (const body of bodyNames) {
+    for (const temperament of Object.keys(temperaments) as TemperamentName[]) {
+      const motion = new Motion({ ...character("Pedro", body), temperament });
+      const check = (pose: Pose) => {
+        if (!isSane(pose)) throw new Error(`${temperament} ${body}: ${JSON.stringify(pose)}`);
+      };
+      const react = [
+        () => motion.poke(),
+        () => motion.cheer(),
+        () => motion.wince(),
+        () => motion.follow({ x: 1, y: 1 }),
+        () => motion.lookAway(true),
+        () => motion.waiting(true),
+        () => motion.sleep(true),
+        () => motion.poke(),
+      ];
+      for (const reaction of react) {
+        reaction();
+        run(motion, 1, check);
+      }
+      motion.follow(null);
+      motion.lookAway(false);
+      motion.waiting(false);
+      motion.sleep(false);
+
+      let hasOpenEyes = false;
+      let isStanding = false;
+      run(motion, SETTLING_SECONDS, (pose) => {
+        check(pose);
+        hasOpenEyes ||= pose.shut < 0.1;
+        isStanding ||= Math.abs(pose.stretch - 1) < 0.05 && Math.abs(Math.sin(pose.yaw / 2)) < 0.35;
+      });
+      expect({ body, temperament, hasOpenEyes, isStanding }).toEqual({ body, temperament, hasOpenEyes: true, isStanding: true });
+    }
+  }
+}, 30_000);

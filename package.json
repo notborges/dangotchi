@@ -1,0 +1,85 @@
+{
+  "name": "dangotchi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Little living avatars, made from a name. For people, bots and anything else that needs a face.",
+  "keywords": [
+    "avatar",
+    "avatars",
+    "bot-avatar",
+    "ai-agent",
+    "deterministic",
+    "webgl",
+    "web-component",
+    "react",
+    "vue"
+  ],
+  "homepage": "https://dangotchi.mosi.sh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/notborges/dangotchi.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "./dist/element/index.js",
+    "./src/element/index.ts"
+  ],
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./element": {
+      "types": "./dist/element/index.d.ts",
+      "default": "./dist/element/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    },
+    "./vue": {
+      "types": "./dist/vue/index.d.ts",
+      "default": "./dist/vue/index.js"
+    },
+    "./png": {
+      "types": "./dist/png/index.d.ts",
+      "default": "./dist/png/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    }
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "check": "tsc --noEmit",
+    "test": "bun test",
+    "site": "bun site/index.html",
+    "site:build": "bun scripts/site.ts",
+    "pictures": "bun scripts/pictures"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "vue": ">=3.3"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "@types/react": "19.3.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.1.2",
+    "vue": "3.5.48"
+  }
+}
