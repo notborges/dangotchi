@@ -23,6 +23,7 @@ export function pixels(name: string, options: PngOptions = {}): Pixels {
     character: someone,
     finish,
     background,
+    marks: false,
     settings,
     pose: restingPose(someone),
   };

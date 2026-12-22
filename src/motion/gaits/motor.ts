@@ -3,7 +3,7 @@ import type { Pose, Wish } from "../pose";
 import { Gait, LooseParts, type Facing, type Handling, type Jolt } from "./gait";
 
 const STEP_SECONDS = 0.085;
-const stepSizes = { yaw: 0.17, pitch: 0.14, turn: 0.34 };
+const stepSizes = { yaw: 0.17, pitch: 0.14, turn: 0.52 };
 
 /** Turns in small exact steps, with a springy antenna that goes on swinging. */
 export class Motor extends Gait {
@@ -23,7 +23,7 @@ export class Motor extends Gait {
   }
 
   override jump(power: number) {
-    return power * mix(1, 0.6, this.amount);
+    return power * mix(1, 0.8, this.amount);
   }
 
   override face(dt: number, wanted: Facing): Facing {
@@ -45,11 +45,6 @@ export class Motor extends Gait {
 
   override turnedByHand(turn: number) {
     this.facing.turn = turn;
-  }
-
-  override knock() {
-    this.antenna.left.aside.velocity += this.motion.character.side * 9 * this.amount;
-    return this.amount;
   }
 
   override follow(dt: number, _wish: Wish, jolt: Jolt) {

@@ -1,6 +1,9 @@
 import { bodyNames } from "../bodies/catalog";
 import { finishNames } from "../finishes";
-import { dangotchi, type Dangotchi, type DangotchiOptions, type Reactions } from "./avatar";
+import { actionNames } from "../motion/actions";
+import type { DangotchiOptions } from "./avatar";
+import { Keeper } from "./keeper";
+import { extentOf, type Reactions } from "./reactions";
 
 const TAG = "dango-tchi";
 const DEFAULT_SIZE = 64;
@@ -15,62 +18,44 @@ const Base = globalThis.HTMLElement ?? (class {} as typeof HTMLElement);
 const isOn = (value: string | null) => (value === null ? undefined : value !== "false");
 const oneOf = <T extends string>(options: readonly T[], value: string | null) => options.find((option) => option === value);
 
-export class DangotchiElement extends Base implements Reactions {
-  static readonly observedAttributes = ["name", "body", "size", "finish", "background", "cursor", "social", "interactive", "still", "hover-area", "label", "color"];
-  private avatar: Dangotchi | null = null;
+export interface DangotchiElement extends Reactions {}
+export class DangotchiElement extends Base {
+  static readonly observedAttributes = ["name", "body", "size", "finish", "background", "marks", "cursor", "social", "interactive", "still", "hover-area", "label", "color"];
+  private readonly keeper = new Keeper();
   private advancedSettings: DangotchiOptions["advanced"];
+
+  static {
+    for (const action of actionNames) {
+      this.prototype[action] = function (...args: unknown[]) {
+        this.keeper.tell(action, extentOf(args));
+      };
+    }
+  }
+  follow(element: Element | null) {
+    this.keeper.follow(element);
+  }
+  lookAway(element: Element | null) {
+    this.keeper.lookAway(element);
+  }
 
   get advanced() {
     return this.advancedSettings;
   }
   set advanced(settings: DangotchiOptions["advanced"]) {
     this.advancedSettings = settings;
-    this.avatar?.update(this.options);
+    this.keeper.update(this.options);
   }
 
   connectedCallback() {
     this.create();
   }
   disconnectedCallback() {
-    this.avatar?.remove();
-    this.avatar = null;
+    this.keeper.remove();
   }
   attributeChangedCallback(attribute: string) {
     if (attribute === "size") this.resize();
-    else if (!this.avatar) return;
-    else if (attribute === "name" || attribute === "body") this.create();
-    else this.avatar.update(this.options);
-  }
-
-  cheer() {
-    this.avatar?.cheer();
-  }
-  wince() {
-    this.avatar?.wince();
-  }
-  poke() {
-    this.avatar?.poke();
-  }
-  listening(on: boolean) {
-    this.avatar?.listening(on);
-  }
-  thinking(on: boolean) {
-    this.avatar?.thinking(on);
-  }
-  talking(on: boolean) {
-    this.avatar?.talking(on);
-  }
-  waiting(on: boolean) {
-    this.avatar?.waiting(on);
-  }
-  sleep(on: boolean) {
-    this.avatar?.sleep(on);
-  }
-  follow(element: Element | null) {
-    this.avatar?.follow(element);
-  }
-  lookAway(element: Element | null) {
-    this.avatar?.lookAway(element);
+    else if (attribute !== "name" && attribute !== "body") this.keeper.update(this.options);
+    else if (!this.keeper.isEmpty) this.create();
   }
 
   private get options(): DangotchiOptions {
@@ -80,6 +65,7 @@ export class DangotchiElement extends Base implements Reactions {
       body: oneOf(bodyNames, this.getAttribute("body")),
       color: this.getAttribute("color") ?? undefined,
       background: isOn(this.getAttribute("background")),
+      marks: isOn(this.getAttribute("marks")),
       cursor: isOn(this.getAttribute("cursor")),
       social: isOn(this.getAttribute("social")),
       interactive: isOn(this.getAttribute("interactive")),
@@ -91,13 +77,12 @@ export class DangotchiElement extends Base implements Reactions {
   }
 
   private create() {
-    this.avatar?.remove();
     const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = styles;
     const canvas = document.createElement("canvas");
     root.replaceChildren(style, canvas);
-    this.avatar = dangotchi(canvas, this.getAttribute("name") ?? "", this.options);
+    this.keeper.create(canvas, this.getAttribute("name") ?? "", this.options);
   }
 
   private resize() {

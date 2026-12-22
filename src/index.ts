@@ -1,4 +1,5 @@
-export { dangotchi, type Dangotchi, type DangotchiOptions, type Reactions } from "./element/avatar";
+export { dangotchi, type Dangotchi, type DangotchiOptions } from "./element/avatar";
+export { type On, type Reactions } from "./element/reactions";
 export { character, type Character } from "./character/character";
 export { bodyNames, type BodyName } from "./bodies/catalog";
 export { finishes, finishNames, type FinishName } from "./finishes";

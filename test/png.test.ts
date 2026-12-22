@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 import { bodyNames, finishNames, pixels, type Pixels } from "dangotchi/png";
 import { handler } from "dangotchi/server";
+import { character } from "../src/character/character";
+import { stillMoments, type MarkName } from "../src/marks/mark";
+import { restingPose } from "../src/motion/pose";
+import { renderPixels } from "../src/png/pixels";
+import { defaultSettings } from "../src/settings";
 
 const SIZE = 64;
 
@@ -22,6 +27,31 @@ test("every body in every finish is drawn whole", () => {
       const look = `${finish} ${body}`;
       expect(drawnShare(picture), look).toBeGreaterThan(0.15);
       expect(touchesEdge(picture), look).toBe(false);
+    }
+  }
+}, 60_000);
+
+test("a mark is never cut off and never covers an eye, not even in the middle of a jump", () => {
+  const isAtEdge = (pixel: number) => [pixel % SIZE, Math.floor(pixel / SIZE)].some((at) => at === 0 || at === SIZE - 1);
+  for (const body of bodyNames) {
+    for (const leaning of [1, -1]) {
+      const someone = { ...character("Pedro", body), color: "#2f6bff", eyeColor: "#ffffff" };
+      const pose = { ...restingPose(someone), height: 28, tilt: leaning * 10, lean: leaning * 0.4, lid: 0, squint: 0 };
+      const subject = { character: someone, finish: "flat" as const, pose, background: false, settings: { ...defaultSettings, facePatches: 0, animalMarkings: 0 } };
+      const bare = renderPixels({ ...subject, marks: false }, SIZE);
+      for (const name of Object.keys(stillMoments) as MarkName[]) {
+        const marked = renderPixels({ ...subject, pose: { ...pose, mark: { name, seconds: 1, presence: 1, speechTime: 1 } }, marks: true }, SIZE);
+        const look = `${name} ${body} ${leaning}`;
+        let changed = 0;
+        for (let pixel = 0; pixel < SIZE * SIZE; pixel++) {
+          const at = pixel * 4;
+          if (marked.subarray(at, at + 4).every((value, i) => value === bare[at + i])) continue;
+          changed++;
+          expect(isAtEdge(pixel), look).toBe(false);
+          expect(bare[at]! > 240 && bare[at + 3] === 255, look).toBe(false);
+        }
+        expect(changed, look).toBeGreaterThan(10);
+      }
     }
   }
 }, 60_000);

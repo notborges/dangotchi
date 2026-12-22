@@ -4,7 +4,7 @@ import { blend, softMarking } from "../finishes/finish";
 import type { Grain } from "../finishes/grain";
 import { finishShaders } from "../finishes/shaders";
 import { clamp, smoothstep, type Vec3 } from "../math";
-import type { Figure } from "../render/figure";
+import type { Piece } from "../render/figure";
 import { outsideMarkings } from "../render/markings";
 import { PLACED } from "../render/placement";
 
@@ -20,21 +20,21 @@ function write(out: Float64Array, color: Rgb, opacity: number) {
   return true;
 }
 
-export const plainShade = (color: Rgb): Shade => (_, out) => write(out, color, 1);
+export const plainShade = (color: Rgb, opacity: number): Shade => (_, out) => write(out, color, opacity);
 
-export function eyeShade({ finish, grainOffset, settings }: Figure, color: Rgb, opacity: number): Shade {
+export function eyeShade({ finish, grain: { scale, offset }, settings }: Piece, color: Rgb, opacity: number): Shade {
   return (varying, out) => {
     if (varying[PLACED.normal + 2]! < 0.02) return false;
-    const grain = grainAt(read(varying, PLACED.skin), grainOffset);
+    const grain = grainAt(read(varying, PLACED.skin), scale, offset);
     return write(out, finish === "crayon" ? crayonEye(color, grain, settings.texture) : color, opacity);
   };
 }
 
-const grainAt = ([x, y, z]: Vec3, offset: number): Grain => [x * 1.44 + offset, y * 1.44 + offset, z * 1.44 + offset];
+const grainAt = ([x, y, z]: Vec3, scale: number, offset: number): Grain => [x * scale + offset, y * scale + offset, z * scale + offset];
 
 /** Must match the fragment shader. */
-export function bodyShade(figure: Figure, part: "core" | "skin" | "farSide"): Shade {
-  const { finish, paints, markingPaint, blush, light, settings, grainOffset, hasPatch, markings, solid, face } = figure;
+export function bodyShade(piece: Piece, part: "core" | "skin" | "farSide"): Shade {
+  const { finish, paints, markingPaint, blush, light, settings, hasPatch, markings, solid, face, opacity, density } = piece;
   const { shading, texture, twoTone, cheeks } = settings;
   const shader = finishShaders[finish];
   const markingDeep = blend(markingPaint.shade, paints.deep, 0.15);
@@ -43,7 +43,7 @@ export function bodyShade(figure: Figure, part: "core" | "skin" | "farSide"): Sh
 
   return (varying, out) => {
     const skin = read(varying, PLACED.skin);
-    const grain = grainAt(skin, grainOffset);
+    const grain = grainAt(skin, piece.grain.scale, piece.grain.offset);
     const [fx, fy, fz] = read(varying, PLACED.normal);
     const facing = (Math.hypot(fx, fy, fz) || 1) * (isFarSide ? -1 : 1);
     const rim = fz / facing;
@@ -59,7 +59,7 @@ export function bodyShade(figure: Figure, part: "core" | "skin" | "farSide"): Sh
     const litness = towardLight * 0.74 + 0.67 * normal[2];
 
     let marking = 0;
-    if (markings || (hasPatch && skin[2] > 0)) marking = (shader.marking ?? softMarking)(outsideMarkings(skin, figure), grain, texture);
+    if (markings || (hasPatch && skin[2] > 0)) marking = (shader.marking ?? softMarking)(outsideMarkings(skin, piece), grain, texture);
     if (twoTone > 0) {
       const above = skin[1] - twoTone * solid.middle * 2 - Math.sin(skin[0] * 0.05 + skin[2] * 0.04) * 3;
       marking = Math.max(marking, smoothstep(1.2, -1.2, above));
@@ -84,13 +84,14 @@ export function bodyShade(figure: Figure, part: "core" | "skin" | "farSide"): Sh
       neighbour: paints.neighbour,
       juice: paints.juice,
       room: paints.room,
-      line: figure.lineColor,
+      line: piece.lineColor,
       normal, rim, light, towardLight, grain, shading, texture, isMarked, marking, isFarSide,
       darkness: smoothstep(0.5, -0.45, litness),
       brightness: smoothstep(0.55, 1, litness),
       position: read(varying, PLACED.position),
       filled: markings === "panda" || markings === "tips" ? marking : 1 - marking,
     };
-    return write(out, shader.color(surface), edge * (shader.opacity?.(surface) ?? 1));
+    const alpha = edge * (shader.opacity?.(surface) ?? 1);
+    return write(out, shader.color(surface), (alpha + (1 - alpha) * density) * opacity);
   };
 }

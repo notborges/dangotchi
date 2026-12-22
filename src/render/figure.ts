@@ -1,16 +1,18 @@
 import { bodies, type Markings } from "../bodies/catalog";
+import type { Form } from "../bodies/mesh";
 import { FLOOR, layoutOf, type Layout } from "../bodies/layout";
 import { solidOf, type Solid } from "../bodies/solid";
 import { faceOf, type Character, type PatchColor } from "../character/character";
 import { temperaments } from "../character/temperaments";
 import { hexToOklch, hexToRgb, isWarm, oklch, oklchRgb, type Rgb } from "../color";
-import type { FinishName } from "../finishes";
+import { traitsOf, type FinishName } from "../finishes";
 import { paintsFor, unit, type Paints } from "../finishes/paints";
 import { clamp } from "../math";
 import type { Pose } from "../motion/pose";
 import type { Settings } from "../settings";
 import type { PlacedEye } from "./eye-mesh";
 import { eyeShape, type EyeShape, type Expression } from "./eyes";
+import { OUTLINE_GROWTH } from "./layers";
 
 export interface Subject {
   character: Character;
@@ -18,11 +20,12 @@ export interface Subject {
   pose: Pose;
   settings: Settings;
   background: boolean;
+  marks: boolean;
 }
 
-/** Everything a renderer needs. Positions are in body units: x from the middle, y up from the floor, z towards you. */
-export interface Figure {
-  solid: Solid;
+/** One solid thing in a finish. Positions are in body units: x from the middle, y up from the floor, z towards you. */
+export interface Piece {
+  solid: Form;
   finish: FinishName;
   paints: Paints;
   rotation: readonly number[];
@@ -31,12 +34,15 @@ export interface Figure {
   pose: Pose;
   settings: Settings;
   light: readonly [x: number, y: number];
-  grainOffset: number;
+  grain: { scale: number; offset: number };
   joint: { base: number; length: number; aside: number };
-  eyes: [left: PlacedEye, right: PlacedEye];
   eyeColor: Rgb;
-  eyeShadow: Rgb;
   lineColor: Rgb;
+  /** How far the line around it reaches into the body, and out of it. */
+  line: { inside: number; outside: number };
+  opacity: number;
+  /** How much less shows through than the finish lets through, from 0 to 1. */
+  density: number;
   face: { x: number; y: number; eyeDistance: number };
   hasPatch: boolean;
   markings: Markings | null;
@@ -47,7 +53,15 @@ export interface Figure {
   blush: Rgb;
 }
 
-const NO_JOINT = { base: 999, length: 1, aside: 0 };
+/** Everything a renderer needs to draw someone. */
+export interface Figure extends Piece {
+  solid: Solid;
+  eyes: [left: PlacedEye, right: PlacedEye];
+  eyeShadow: Rgb;
+}
+
+const GRAIN_SCALE = 1.44;
+export const NO_JOINT = { base: 999, length: 1, aside: 0 };
 const NO_EAR = { aside: 0, height: 0, radius: 0 };
 
 export function figureOf({ character, finish, pose, settings }: Subject, pixels: number): Figure {
@@ -71,12 +85,15 @@ export function figureOf({ character, finish, pose, settings }: Subject, pixels:
     finish,
     paints,
     lineColor: finish === "cel" ? paints.ink : paints.line,
+    line: { inside: traitsOf(finish).outline ?? 0, outside: OUTLINE_GROWTH },
+    opacity: 1,
+    density: 0,
     rotation,
     restHeight: -lowestPoint(solid, rotation, settings.puffiness),
     pose,
     settings,
     light: [Math.cos(lightAngle), -Math.sin(lightAngle)],
-    grainOffset: (character.name.length * 31 + (character.name.charCodeAt(0) || 0) * 7) % 97,
+    grain: { scale: GRAIN_SCALE, offset: (character.name.length * 31 + (character.name.charCodeAt(0) || 0) * 7) % 97 },
     joint: layout.loose ?? NO_JOINT,
     eyes,
     eyeColor: unit(hexToRgb(eyeColorOf())),
@@ -112,7 +129,7 @@ export function figureOf({ character, finish, pose, settings }: Subject, pixels:
   }
 }
 
-function rotationOf(yaw: number, pitch: number, tilt: number) {
+export function rotationOf(yaw: number, pitch: number, tilt: number) {
   const cosYaw = Math.cos(yaw), sinYaw = Math.sin(yaw);
   const cosPitch = Math.cos(pitch), sinPitch = Math.sin(pitch);
   const cosTilt = Math.cos(tilt), sinTilt = Math.sin(tilt);

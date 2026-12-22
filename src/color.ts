@@ -56,7 +56,7 @@ export function hexToRgb(hex: string): Rgb {
 
 /** Turns `#f50` and `#ff5500` into the long form, and anything else into null. */
 export function parseHex(text: string): string | null {
-  const [, digits] = /^#((?:[\da-f]{3}){1,2})$/i.exec(text.trim()) ?? [];
+  const [, digits] = /^\s*#((?:[\da-f]{3}){1,2})\s*$/i.exec(text) ?? [];
   if (!digits) return null;
   return `#${digits.length === 3 ? digits.replace(/./g, "$&$&") : digits}`.toLowerCase();
 }

@@ -68,9 +68,11 @@ export class Flip extends Gait {
 
 export class Rock extends Gait {
   override handling(amount: number): Partial<Handling> {
-    const slowness = this.motion.slowness;
+    const { slowness, isActing } = this.motion;
+    // Waving in time with its own rocking would throw it over.
+    const damping = isActing ? 6 : 2.6;
     return {
-      tilt: { stiffness: mix(70 * slowness, 52, amount), damping: mix(9, 2.6, amount) },
+      tilt: { stiffness: mix(70 * slowness, 52, amount), damping: mix(9, damping, amount) },
       leanAmount: 1 - amount * 0.7,
       tiltFromLean: 8 * amount,
     };

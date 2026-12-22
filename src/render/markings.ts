@@ -1,16 +1,16 @@
 import type { Vec3 } from "../math";
-import type { Figure } from "./figure";
+import type { Piece } from "./figure";
 
 /** How far a spot on the skin is outside the markings, as a share of their size. `markingsGlsl` must do the same. */
-export function outsideMarkings(skin: Vec3, figure: Figure): number {
-  const { markings, face } = figure;
-  if (markings) return animalMarkings(skin, figure) / 34;
+export function outsideMarkings(skin: Vec3, piece: Piece): number {
+  const { markings, face } = piece;
+  if (markings) return animalMarkings(skin, piece) / 34;
   const x = Math.abs((skin[0] - face.x) / (face.eyeDistance + 25));
   const y = Math.abs((skin[1] - face.y + 5) / 34);
   return (x ** 2.6 + y ** 2.6) ** (1 / 2.6) - 1;
 }
 
-function animalMarkings([x, y, z]: Vec3, { markings, face, eyePatch, ear }: Figure) {
+function animalMarkings([x, y, z]: Vec3, { markings, face, eyePatch, ear }: Piece) {
   if (markings === "tips") return ear.height - y;
   if (markings === "belly") return z < 0 ? 99 : ellipse(x - face.x, y - face.y * 0.2, face.eyeDistance * 1.12, face.y * 0.44);
   const toEar = Math.hypot(Math.abs(x) - ear.aside, y - ear.height, z) - ear.radius;
@@ -29,7 +29,7 @@ function animalMarkings([x, y, z]: Vec3, { markings, face, eyePatch, ear }: Figu
 const ellipse = (x: number, y: number, radiusX: number, radiusY: number) =>
   (Math.hypot(x / radiusX, y / radiusY) - 1) * Math.min(radiusX, radiusY);
 
-export const markingIndex = (markings: Figure["markings"]) => (markings ? ["panda", "tips", "belly"].indexOf(markings) + 1 : 0);
+export const markingIndex = (markings: Piece["markings"]) => (markings ? ["panda", "tips", "belly"].indexOf(markings) + 1 : 0);
 
 export const markingsGlsl = `
 float ellipse(vec2 p, vec2 radius) { return (length(p / radius) - 1.) * min(radius.x, radius.y); }

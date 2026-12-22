@@ -40,6 +40,7 @@ const isUpright = ({ yaw, tilt }: Pose) => Math.cos(yaw) > 0.7 && Math.abs(tilt)
 
 function blend<T>(from: T, to: T, amount: number): T {
   if (typeof from === "number") return mix(from, to as number, amount) as T;
+  if (typeof from !== "object" || from === null || typeof to !== "object" || to === null) return to;
   if (Array.isArray(from)) return from.map((each, i) => blend(each, (to as unknown[])[i], amount)) as T;
   return Object.fromEntries(Object.entries(from as object).map(([key, each]) => [key, blend(each, to[key as keyof T], amount)])) as T;
 }

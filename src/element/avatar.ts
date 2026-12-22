@@ -1,4 +1,6 @@
 import { character as characterFor, inColor, type Character } from "../character/character";
+import type { ActionName } from "../motion/actions";
+import type { Extent } from "../motion/lasting";
 import { Motion } from "../motion/motion";
 import { restingPose } from "../motion/pose";
 import { Settling } from "../motion/settling";
@@ -6,31 +8,12 @@ import { resolve, type Defaults, type LookOptions } from "../options";
 import { letTouch } from "./handling";
 import { setLabel } from "./label";
 import { join, leave, rouse, type Member } from "./loop";
+import { Orders } from "./orders";
+import { reactionsOf, type Performer, type Reactions } from "./reactions";
 
 export interface DangotchiOptions extends LookOptions, Defaults {
   /** What screen readers say: the name by default, or false where the name is already written next to it. */
   label?: string | false;
-}
-
-export interface Reactions {
-  /** Something worked. */
-  cheer(): void;
-  /** Something went wrong. */
-  wince(): void;
-  poke(): void;
-  /** Someone is talking or writing to it. */
-  listening(on: boolean): void;
-  /** It is working on an answer. */
-  thinking(on: boolean): void;
-  /** Its answer is coming in. */
-  talking(on: boolean): void;
-  /** Something is taking its time. It gets bored, and in the end nods off. */
-  waiting(on: boolean): void;
-  sleep(on: boolean): void;
-  /** Watches an element, or the typing in a text field. Only the position is used, never the text. */
-  follow(element: Element | null): void;
-  /** Turns away from an element, such as a password field. */
-  lookAway(element: Element | null): void;
 }
 
 export interface Dangotchi extends Reactions {
@@ -39,54 +22,82 @@ export interface Dangotchi extends Reactions {
   remove(): void;
 }
 
+export class Avatar implements Performer {
+  private readonly member: Member;
+  private readonly touching = new AbortController();
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly name: string,
+    options: DangotchiOptions,
+    private readonly orders = new Orders(),
+  ) {
+    const character = characterFor(name, options.body);
+    const motion = new Motion(character, orders.lasting);
+    this.member = {
+      canvas,
+      context: canvas.getContext("2d")!,
+      character,
+      motion,
+      settling: new Settling(restingPose(character), resolve(options).still ? 0 : 1),
+      options,
+      orders,
+      isVisible: true,
+      isInteractive: false,
+      isHovered: false,
+      isResting: false,
+      hasFailed: false,
+      drawnAt: 0,
+      stillKey: "",
+    };
+    this.label();
+    letTouch(canvas, motion, { isAllowed: () => resolve(this.member.options).interactive, onPoke: () => this.rouse(), signal: this.touching.signal });
+    join(this.member);
+  }
+
+  get character() {
+    return inColor(this.member.character, resolve(this.member.options).color);
+  }
+  update(changes: DangotchiOptions) {
+    this.member.options = { ...this.member.options, ...changes };
+    this.label();
+    this.rouse();
+  }
+  remove() {
+    this.touching.abort();
+    leave(this.member);
+  }
+  rouse() {
+    rouse(this.member);
+  }
+
+  tell(action: ActionName, extent: Extent) {
+    this.member.motion.do(action, extent);
+    this.rouse();
+  }
+  follow(element: Element | null) {
+    this.orders.following = element ?? null;
+    this.rouse();
+  }
+  lookAway(element: Element | null) {
+    this.orders.avoiding = element ?? null;
+    this.rouse();
+  }
+
+  private label() {
+    setLabel(this.canvas, this.member.options.label ?? this.name);
+  }
+}
+
 /** Brings a canvas to life. The same name always gives the same character. */
 export function dangotchi(canvas: HTMLCanvasElement, name: string, options: DangotchiOptions = {}): Dangotchi {
-  const character = characterFor(name, options.body);
-  const motion = new Motion(character);
-  const member: Member = {
-    canvas,
-    context: canvas.getContext("2d")!,
-    character,
-    motion,
-    settling: new Settling(restingPose(character), resolve(options).still ? 0 : 1),
-    options,
-    following: null,
-    avoiding: null,
-    isVisible: true,
-    isInteractive: false,
-    isHovered: false,
-    drawnAt: 0,
-    stillKey: "",
-  };
-  const label = () => setLabel(canvas, member.options.label ?? name);
-  label();
-  letTouch(canvas, motion, () => resolve(member.options).interactive, () => rouse(member));
-  join(member);
-
-  const react = (change: () => void) => {
-    change();
-    rouse(member);
-  };
-
+  const avatar = new Avatar(canvas, name, options);
   return {
+    ...reactionsOf(avatar),
     get character() {
-      return inColor(character, resolve(member.options).color);
+      return avatar.character;
     },
-    update(changes) {
-      member.options = { ...member.options, ...changes };
-      label();
-      rouse(member);
-    },
-    remove: () => leave(member),
-    cheer: () => react(() => motion.cheer()),
-    wince: () => react(() => motion.wince()),
-    poke: () => react(() => motion.poke()),
-    listening: (on) => react(() => motion.do("listening", on)),
-    thinking: (on) => react(() => motion.do("thinking", on)),
-    talking: (on) => react(() => motion.do("talking", on)),
-    waiting: (on) => react(() => motion.waiting(on)),
-    sleep: (on) => react(() => motion.sleep(on)),
-    follow: (element) => react(() => (member.following = element)),
-    lookAway: (element) => react(() => (member.avoiding = element)),
+    update: (changes) => avatar.update(changes),
+    remove: () => avatar.remove(),
   };
 }

@@ -3,15 +3,18 @@ import type { Character } from "../character/character";
 import { temperaments, type Temperament } from "../character/temperaments";
 import { clamp, mix, random } from "../math";
 import { defaultSettings, type Settings } from "../settings";
-import { acts, pickAct, type ActName } from "./acts";
-import { Attention, type Cursor, type Direction } from "./attention";
+import type { ActionName } from "./actions";
+import { acts, durationOf, pickAct, type ActName } from "./acts";
+import { Agenda } from "./agenda";
+import { Attention, type Cursor } from "./attention";
 import { Blinking } from "./blink";
 import { gaitFor } from "./gaits";
 import { defaultHandling, type Facing, type Gait, type Handling } from "./gaits/gait";
+import { Lasting, type Extent } from "./lasting";
+import { Clock, type Direction, type Moment, type Nudgeable } from "./moment";
 import type { Pose, Wish } from "./pose";
-import { reactions, type ReactionName } from "./reactions";
+import { Sign, stillMark } from "./sign";
 import { Spring } from "./spring";
-import type { TaskName } from "./tasks";
 
 const FULL_TURN = Math.PI * 2;
 const GRAVITY = 1500;
@@ -20,9 +23,10 @@ export const LONGEST_STEP = 0.05;
 const YAW_FROM_GAZE = 0.56;
 const PITCH_FROM_GAZE = 0.42;
 const MOST_UNEVEN = 0.1;
-const POKE_DELAY = 0.11;
+const STARING = 1.2;
 
-type Activity = "idle" | ActName | ReactionName;
+type Abilities = Pick<Moment, "jump" | "twirl" | "nudge">;
+const noAbilities: Abilities = { jump() {}, twirl() {}, nudge() {} };
 
 /** One character's inner life. Call `step` once a frame and draw the pose it returns. */
 export class Motion {
@@ -30,24 +34,30 @@ export class Motion {
   readonly air = { height: 0, velocity: 0, crouch: 0, push: 0, grounded: 9 };
   settings: Settings = defaultSettings;
   time = Math.random() * 20;
-  activity: Activity = "idle";
+  /** What it is doing by itself, or null in between. */
+  whim: ActName | null = null;
 
   private readonly temperament: Temperament;
+  private readonly agenda: Agenda;
   private readonly attention: Attention;
+  private readonly sign = new Sign();
   private readonly blinking: Blinking;
   private readonly gait: Gait | null;
-  private elapsed = 0;
+  private clock = new Clock();
   private duration = 1;
   private aim = { x: 0, y: 0 };
-  private actionsDone = 0;
-  private untilNextAct = Math.random() * 1.5;
+  private untilNextWhim = Math.random() * 1.5;
   private fullTurns = 0;
   private hand: { yaw: number; pitch: number } | null = null;
-  private pokedJump: { in: number; power: number } | null = null;
   private sleepBreath = 0;
+  private pushes: Partial<Record<Nudgeable, number>> = {};
   private wasCursorClose = false;
 
-  constructor(readonly character: Character) {
+  constructor(
+    readonly character: Character,
+    lasting = new Lasting(),
+  ) {
+    this.agenda = new Agenda(lasting);
     this.temperament = temperaments[character.temperament];
     this.springs = springsFor(character, this.temperament);
     this.attention = new Attention(character);
@@ -60,39 +70,18 @@ export class Motion {
   }
   /** Whether something other than its own whims keeps it going. */
   get isBusy() {
-    return this.isReacting || this.isHeld || this.pokedJump !== null || this.attention.isBusy;
+    return this.isActing || this.attention.isBusy || this.sign.isShowing || this.isHeld;
   }
-  private get isReacting() {
-    return ["poked", "cheer", "wince", "wake"].includes(this.activity);
+  /** Whether it was told to do something. */
+  get isActing() {
+    return !this.agenda.isEmpty;
   }
   get isHeld() {
     return this.hand !== null;
   }
 
-  poke() {
-    const { temperament } = this.character;
-    const absorbed = this.gait?.knock() ?? 0;
-    this.springs.stretch.velocity -= 5 * (1 - absorbed * 0.8);
-    this.start("poked", temperament === "sleepy" ? 1.2 : 1.7);
-    if (temperament === "sleepy" || temperament === "grumpy") return;
-    this.pokedJump = { in: POKE_DELAY, power: temperament === "nervous" ? 330 : 250 };
-  }
-  cheer() {
-    this.attention.snapOut();
-    this.start("cheer", this.character.temperament === "grumpy" ? 1.3 : 1.9);
-  }
-  wince() {
-    this.attention.snapOut();
-    this.start("wince", 2.3);
-  }
-  waiting(on: boolean) {
-    if (this.attention.wait(on)) this.start("wake", 1.3);
-  }
-  sleep(on: boolean) {
-    if (this.attention.sleep(on)) this.start("wake", 1.3);
-  }
-  do(task: TaskName, on: boolean) {
-    this.attention.do(task, on);
+  do(action: ActionName, extent: Extent = "once") {
+    this.agenda.do(action, extent);
   }
   follow(direction: Direction | null) {
     this.attention.target = direction;
@@ -101,8 +90,8 @@ export class Motion {
     this.attention.lookAway(on);
   }
   meet({ x, y }: Direction) {
-    if (this.attention.isBusy || (this.activity !== "idle" && this.activity !== "look")) return;
-    this.start("meet", random(1.3, 2.4));
+    if (this.isBusy || (this.whim !== null && this.whim !== "look")) return;
+    this.start("meet");
     this.aim = { x, y };
   }
 
@@ -145,91 +134,102 @@ export class Motion {
     const realDt = Math.min(LONGEST_STEP, seconds);
     const dt = realDt * settings.energy;
     this.time += dt;
-    if (this.pokedJump && (this.pokedJump.in -= realDt) <= 0) {
-      const { power } = this.pokedJump;
-      this.pokedJump = null;
-      this.jump(power);
-    }
 
     const noticed = cursor && cursor.closeness > 1 - settings.awareness ? cursor : null;
     let wish = this.wishFor(dt, noticed);
+    const mark = this.sign.update(wish, realDt);
+    this.sleepBreath += ((wish.isAsleep ? 1 : 0) - this.sleepBreath) * Math.min(1, dt * 2);
     const gazeJumped = Math.abs((wish.x ?? this.springs.x.value) - this.springs.x.value) > 1.1;
-    this.blinking.update(dt, realDt, gazeJumped);
+    this.blinking.update(dt, realDt, { gazeJumped, isStaring: (wish.eyeScale ?? 1) > STARING });
 
     this.air.grounded = this.air.height > 0 || this.air.crouch > 0 ? 0 : this.air.grounded + dt;
-    if (this.gait) wish = this.gait.plan(dt, wish, { cursorCloseness: noticed?.closeness ?? 0, isBusy: this.attention.isBusy });
+    if (this.gait) wish = this.gait.plan(dt, wish, { cursorCloseness: noticed?.closeness ?? 0 });
     const handling = { ...defaultHandling, ...this.gait?.handling(Math.min(1, settings.gait)) };
     for (let i = 0; i < SUBSTEPS; i++) this.simulate(dt / SUBSTEPS, wish, handling);
     if (this.hand) this.hand.yaw = this.hand.pitch = 0;
-    return this.pose();
+    return this.pose(mark);
   }
 
-  private start(activity: Activity, duration: number) {
-    this.activity = activity;
-    this.duration = duration;
-    this.elapsed = 0;
-    this.actionsDone = 0;
+  /** Time goes by without it moving. Returns the mark it would show. */
+  sitStill(seconds: number, { energy }: Settings) {
+    const wish = this.obey(seconds * energy, noAbilities);
+    return wish?.mark ? stillMark(wish.mark) : null;
+  }
+
+  private obey(dt: number, abilities: Abilities): Wish | null {
+    const { attention, character, temperament } = this;
+    return this.agenda.perform(
+      dt,
+      { ...abilities, side: character.side, temperament: character.temperament, eyes: temperament.eyes, toward: attention.toward },
+      // Something to look at keeps it awake.
+      (action) => !attention.isLookingAway && !(attention.target && (action === "waiting" || action === "sleep")),
+    );
+  }
+
+  private start(whim: ActName) {
+    this.whim = whim;
+    this.duration = durationOf(whim);
+    this.clock = new Clock();
     this.aim = { x: random(-1, 1), y: random(-1, 0.6) };
   }
 
   private wishFor(dt: number, cursor: Cursor | null): Wish {
-    this.advanceActivity(dt);
-    const wish = this.activity === "idle" ? {} : this.perform(this.activity);
-    const { isReacting } = this;
-    const isCursorClose = (cursor?.closeness ?? 0) > 0.8;
     const { attention } = this;
-    attention.pass(dt);
+    const cameClose = (cursor?.closeness ?? 0) > 0.8 && !this.wasCursorClose;
+    this.wasCursorClose = (cursor?.closeness ?? 0) > 0.8;
 
-    let result = wish;
-    if (attention.isBusy && !isReacting) {
-      this.activity = "idle";
-      this.untilNextAct = Math.max(this.untilNextAct, 0.4);
-      result = attention.occupied(this.time);
-    } else if (cursor && !isReacting) {
-      if (isCursorClose && !this.wasCursorClose && this.character.temperament === "cheerful") this.jump(200);
-      result = attention.notice(cursor, wish, this.time, dt);
-    } else attention.ignore();
-    this.wasCursorClose = isCursorClose;
-    this.sleepBreath += ((attention.drowsiness > 0.8 ? 1 : 0) - this.sleepBreath) * Math.min(1, dt * 2);
-    return result;
-  }
-
-  private advanceActivity(dt: number) {
-    if (this.activity === "idle") {
-      this.untilNextAct -= dt;
-      if (this.untilNextAct > 0) return;
-      const { name, duration } = pickAct(this.temperament.acts);
-      this.start(name, duration);
-      return;
+    const told = this.obey(dt, this.abilities) ?? attention.heed(this.time);
+    if (told) {
+      this.whim = null;
+      this.untilNextWhim = Math.max(this.untilNextWhim, 0.4);
+      return told;
     }
-    this.elapsed += dt * (this.activity === "poked" || this.activity === "meet" ? 1 : this.temperament.pace);
-    if (this.elapsed < this.duration) return;
-    this.activity = "idle";
-    this.untilNextAct = this.temperament.secondsBetweenActs * random(0.3, 1.6);
+
+    const wish = this.followWhim(dt);
+    if (!cursor) {
+      attention.ignore();
+      return wish;
+    }
+    if (cameClose && this.character.temperament === "cheerful") this.jump(200);
+    return attention.notice(cursor, wish, this.time, dt);
   }
 
-  private perform(activity: ActName | ReactionName): Wish {
-    const behaviour = activity in reactions ? reactions[activity as ReactionName] : acts[activity as ActName].play;
-    return behaviour({
-      progress: clamp(this.elapsed / this.duration, 0, 1),
-      seconds: this.elapsed,
-      side: this.aim.x < 0 ? -1 : 1,
-      aimX: this.aim.x,
-      aimY: this.aim.y,
-      character: this.character,
+  private followWhim(dt: number): Wish {
+    if (this.whim === null) {
+      this.untilNextWhim -= dt;
+      if (this.untilNextWhim > 0) return {};
+      this.start(pickAct(this.temperament.acts));
+    }
+    const { clock, duration, aim } = this;
+    const wish = acts[this.whim!].play({
+      ...this.abilities,
+      side: aim.x < 0 ? -1 : 1,
+      seconds: clock.seconds,
+      at: clock.at,
+      progress: clock.seconds / duration,
+      duration,
+      aimX: aim.x,
+      aimY: aim.y,
       temperament: this.temperament,
-      once: (index, when, action) => {
-        if (!when || this.actionsDone !== index) return;
-        this.actionsDone++;
-        action();
-      },
+      temperamentName: this.character.temperament,
+    });
+    clock.advance(dt * (this.whim === "meet" ? 1 : this.temperament.pace));
+    if (clock.seconds >= duration) {
+      this.whim = null;
+      this.untilNextWhim = this.temperament.secondsBetweenActs * random(0.3, 1.6);
+    }
+    return wish;
+  }
+
+  private get abilities(): Abilities {
+    return {
       jump: (power) => this.jump(power),
       twirl: (direction) => {
         const isTurning = Math.abs(this.fullTurns * FULL_TURN - this.springs.turn.value) >= 0.4;
         if (!isTurning && !this.hand) this.twirl(direction);
       },
-      squash: (speed) => (this.springs.stretch.velocity -= speed),
-    });
+      nudge: (part, speed) => (this.pushes[part] = (this.pushes[part] ?? 0) + speed),
+    };
   }
 
   private simulate(dt: number, wish: Wish, handling: Handling) {
@@ -243,6 +243,7 @@ export class Motion {
       nod: springs.pitch.velocity + springs.nod.velocity,
       up: air.velocity,
     };
+    this.push(handling);
     const isAirborne = air.height > 0;
     const wanted = this.wantedFacing(wish);
     const facing = gait ? gait.face(dt, wanted) : wanted;
@@ -271,7 +272,7 @@ export class Motion {
     const turnChange = springs.yaw.velocity + springs.turn.velocity - before.turn;
     const leanChange = springs.lean.velocity - before.lean;
     const shake = (-leanChange * 0.003 - turnChange * 0.003) / Math.max(dt, 1e-5) - springs.lean.velocity * 0.05;
-    springs.wobble.pull(clamp(shake, -0.6, 0.6) * wobble * handling.wobble, 170, 9, dt);
+    springs.wobble.pull((clamp(shake, -0.6, 0.6) + (wish.wobble ?? 0)) * wobble * handling.wobble, 170, 9, dt);
 
     springs.lid.pull(clamp(this.express(wish.lid, eyes.lid), 0, 1), 200 * slowness, 24, dt);
     springs.slope.pull(this.express(wish.slope, eyes.slope), 150, 20, dt);
@@ -289,6 +290,14 @@ export class Motion {
       nod: springs.pitch.velocity + springs.nod.velocity - before.nod,
       up: air.velocity - before.up,
     });
+  }
+
+  private push({ firmness }: Handling) {
+    const { movement } = this.settings;
+    for (const [part, speed] of Object.entries(this.pushes) as [Nudgeable, number][]) {
+      this.springs[part].velocity += speed * movement * (part === "stretch" ? firmness : 1);
+    }
+    this.pushes = {};
   }
 
   private express(wished: number | undefined, resting: number) {
@@ -322,7 +331,7 @@ export class Motion {
     air.velocity = rebound;
   }
 
-  private pose(): Pose {
+  private pose(mark: Pose["mark"]): Pose {
     const { springs, air, time } = this;
     const { movement, breathing, turning } = this.settings;
     const { temperament } = this.character;
@@ -352,6 +361,7 @@ export class Motion {
       joy,
       squint: clamp(springs.squint.value, 0, 0.75),
       shut: clamp(Math.max(springs.shut.value, this.blinking.closed * (1 - joy)), 0, 1),
+      mark,
     };
     this.gait?.shape(pose);
     return pose;

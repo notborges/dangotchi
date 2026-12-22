@@ -16,7 +16,8 @@ export class Stalk extends Gait {
   private isAiming = false;
 
   private get isIdling() {
-    return ["idle", "look", "glance"].includes(this.motion.activity);
+    const { isBusy, whim } = this.motion;
+    return !isBusy && (whim === null || whim === "look" || whim === "glance");
   }
 
   override get crouchSeconds() {
@@ -26,7 +27,7 @@ export class Stalk extends Gait {
   override jump(power: number) {
     const { motion } = this;
     this.isAiming = false;
-    if (this.amount <= 0.5 || !(this.isIdling || motion.activity === "bounce")) return power;
+    if (this.amount <= 0.5 || !(this.isIdling || motion.whim === "bounce")) return power;
     if (motion.air.grounded < 0.8) return null;
     const gaze = motion.springs.x.value;
     this.aim = Math.abs(gaze) > 0.15 ? clamp(gaze * 1.4, -1, 1) : motion.character.side * 0.6;
@@ -34,11 +35,11 @@ export class Stalk extends Gait {
     return Math.max(power, POUNCE);
   }
 
-  override plan(dt: number, wish: Wish, { cursorCloseness, isBusy }: Surroundings) {
+  override plan(dt: number, wish: Wish, { cursorCloseness }: Surroundings) {
     if (this.amount <= 0.5) return wish;
     const wasAiming = this.isAiming && this.motion.air.crouch > 0;
     this.untilPounce -= dt * (cursorCloseness > 0.45 ? 2.5 : 1);
-    if (this.untilPounce < 0 && !isBusy && this.isIdling && this.motion.character.temperament !== "sleepy") {
+    if (this.untilPounce < 0 && this.isIdling && this.motion.character.temperament !== "sleepy") {
       this.untilPounce = random(7, 14);
       this.motion.jump(POUNCE);
     }

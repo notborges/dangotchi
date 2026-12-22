@@ -1,39 +1,35 @@
 import type { Character } from "../character/character";
-import { temperaments } from "../character/temperaments";
 import { clamp, mix } from "../math";
+import type { Direction } from "./moment";
 import type { Wish } from "./pose";
-import { tasks, type TaskName } from "./tasks";
 
-/** A direction from its own middle, -1 to 1 each way. */
-export interface Direction {
-  x: number;
-  y: number;
-}
 export interface Cursor extends Direction {
   /** 0 far away, 1 right on top. */
   closeness: number;
 }
 
-const WAIT_BEFORE_DOZING = 5;
 const BORED_AFTER = 2.2;
 const AHEAD: Direction = { x: 0, y: -0.1 };
 
+/** What it looks at when it has nothing to do. */
 export class Attention {
   target: Direction | null = null;
   private lookingAway = false;
-  private waited: number | null = null;
-  private slept: number | null = null;
-  /** The last one it was told to do comes first. */
-  private doing: { task: TaskName; seconds: number }[] = [];
   private stared = 0;
   /** Chosen once and kept, so it doesn't swing round whenever something crosses its middle. */
   private turnedFrom: 1 | -1 | 0 = 0;
-  drowsiness = 0;
 
   constructor(private readonly character: Character) {}
 
+  get isLookingAway() {
+    return this.lookingAway;
+  }
   get isBusy() {
-    return this.lookingAway || this.target !== null || this.doing.length > 0 || this.waited !== null || this.slept !== null;
+    return this.lookingAway || this.target !== null;
+  }
+  /** Where to look for whoever it is dealing with. */
+  get toward() {
+    return (!this.lookingAway && this.target) || AHEAD;
   }
 
   lookAway(on: boolean) {
@@ -41,83 +37,25 @@ export class Attention {
     this.lookingAway = on;
   }
 
-  do(task: TaskName, on: boolean) {
-    if (on && this.doing.at(-1)?.task === task) return;
-    this.doing = this.doing.filter((each) => each.task !== task);
-    if (on) this.doing.push({ task, seconds: 0 });
-  }
-
-  /** Returns true if it has to wake up. */
-  wait(on: boolean) {
-    const dozedOff = !on && (this.waited ?? 0) > 8;
-    this.waited = on ? (this.waited ?? 0) : null;
-    return dozedOff;
-  }
-
-  /** Returns true if it has to wake up. */
-  sleep(on: boolean) {
-    const wasAsleep = !on && (this.slept ?? 0) > 2.5;
-    this.slept = on ? (this.slept ?? 0) : null;
-    return wasAsleep;
-  }
-
-  snapOut() {
-    this.waited = this.slept = null;
-    this.do("thinking", false);
-  }
-
-  pass(dt: number) {
-    if (this.waited !== null) this.waited += dt * (this.character.temperament === "sleepy" ? 1.8 : 1);
-    if (this.slept !== null) this.slept += dt;
-    const current = this.doing.at(-1);
-    if (current) current.seconds += dt;
-  }
-
-  occupied(time: number): Wish {
+  /** What it was told to look at or away from, if anything. */
+  heed(time: number): Wish | null {
     this.stared = 0;
-    this.drowsiness = 0;
-    const { side } = this.character;
-    const current = this.doing.at(-1);
     if (this.lookingAway) {
-      if (this.turnedFrom === 0) this.turnedFrom = this.target && Math.abs(this.target.x) > 0.15 ? (this.target.x < 0 ? -1 : 1) : side;
+      if (this.turnedFrom === 0) {
+        this.turnedFrom = this.target && Math.abs(this.target.x) > 0.15 ? (this.target.x < 0 ? -1 : 1) : this.character.side;
+      }
       return { x: 0, y: -0.1, turn: -this.turnedFrom * 1.9, joy: 0 };
     }
-    if (current) return tasks[current.task]({ seconds: current.seconds, character: this.character, toward: this.target ?? AHEAD });
-    if (this.target) return this.regard({ ...this.target, closeness: 0.4 }, {}, time);
-    if (this.waited !== null) {
-      const t = this.waited;
-      this.drowsiness = clamp((t - WAIT_BEFORE_DOZING) / 4.5, 0, 1);
-      if (t >= WAIT_BEFORE_DOZING) return this.nodOff();
-      return { x: Math.sin(t * 1.5) * 0.9 * side, y: -0.5 + Math.sin(t * 0.9) * 0.3, tilt: Math.sin(t * 1.5) * 4, joy: 0 };
-    }
-    this.drowsiness = clamp(this.slept! / 3, 0, 1);
-    return this.nodOff();
+    return this.target && this.regard({ ...this.target, closeness: 0.4 }, {}, time);
   }
 
   notice(cursor: Cursor, wish: Wish, time: number, dt: number): Wish {
-    this.drowsiness = 0;
     this.stared = cursor.closeness > 0.5 ? this.stared + dt : 0;
     return this.regard(cursor, { ...wish, turn: 0 }, time);
   }
 
   ignore() {
-    this.drowsiness = this.stared = this.turnedFrom = 0;
-  }
-
-  private nodOff(): Wish {
-    const { side, temperament } = this.character;
-    const depth = this.drowsiness;
-    return {
-      x: side * 0.3 * depth,
-      y: depth * 0.6,
-      lid: mix(temperaments[temperament].eyes.lid, 0.85, Math.min(1, depth * 1.3)),
-      shut: depth > 0.75 ? 1 : 0,
-      stretch: 1 - depth * 0.08,
-      tilt: side * depth * 8,
-      lean: side * depth * 0.35,
-      joy: 0,
-      squint: 0,
-    };
+    this.stared = this.turnedFrom = 0;
   }
 
   private regard({ x, y, closeness }: Cursor, wish: Wish, time: number): Wish {

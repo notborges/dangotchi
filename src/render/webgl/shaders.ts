@@ -42,16 +42,16 @@ in vec3 facing, skin, position;
 out vec4 result;
 uniform vec3 paintBase, paintShade, paintDeep, paintHighlight, paintGlow, neighbour, juice, room, line;
 uniform vec3 markingBase, markingShade, markingHighlight, blush, eyeColor, face, ear;
-uniform vec2 light, eyePatch;
-uniform float shading, strength, grainOffset, opacity, cheeks, twoTone, bodyHeight;
+uniform vec2 light, eyePatch, grainSpan;
+uniform float shading, strength, opacity, density, cheeks, twoTone, bodyHeight;
 uniform int finish, pass, markings;
 uniform bool hasPatch;
 ${grainGlsl}
 ${lightingGlsl}
 ${markingsGlsl}
 void main() {
-  vec3 grain = skin * 1.44 + grainOffset, color;
-  if (pass == ${PASS.line}) { result = vec4(line, 1.); return; }
+  vec3 grain = skin * grainSpan.x + grainSpan.y, color;
+  if (pass == ${PASS.line}) { result = vec4(line, 1.) * opacity; return; }
   if (pass == ${PASS.eyes}) {
     if (facing.z < .02) discard;
     color = eyeColor;
@@ -90,7 +90,8 @@ void main() {
   bool isMarked = hasPatch || twoTone > 0. || markings > 0;
   float filled = markings == 1 || markings == 2 ? marking : 1. - marking;
   ${finishGlsl.color}
+  alpha += (1. - alpha) * density;
   // Dithered, or slow gradients would show bands.
   color += (randomAt(ivec3(gl_FragCoord.xy, 0)) - .5) / 127.;
-  result = vec4(clamp(color, 0., 1.) * alpha, alpha);
+  result = vec4(clamp(color, 0., 1.) * alpha, alpha) * opacity;
 }`;

@@ -1,7 +1,7 @@
 import type { Vec3 } from "../math";
 import { clamp } from "../math";
 import { FLOOR, FRAME } from "../bodies/layout";
-import type { Figure } from "./figure";
+import type { Piece } from "./figure";
 
 export const PLACED = { normal: 0, skin: 3, position: 6, screenX: 9, screenY: 10, depth: 11, size: 12 };
 
@@ -9,12 +9,12 @@ export const PLACED = { normal: 0, skin: 3, position: 6, screenX: 9, screenY: 10
  * Moves a point of the body to where the pose puts it: bends what hangs loose, turns the whole thing about its middle,
  * stands it on the floor, squashes it and finally bends it along its spine. `placementGlsl` must do exactly the same.
  */
-export function placer(figure: Figure, pixels: number) {
-  const { rotation: m, restHeight, pose, settings, solid } = figure;
+export function placer(piece: Piece, pixels: number) {
+  const { rotation: m, restHeight, pose, settings, solid } = piece;
   const { puffiness, scale } = settings;
   return (point: Vec3, facing: Vec3, grow: number, out: Float64Array, o: number) => {
     out.set(point, o + PLACED.skin);
-    const [p, n] = bendLoose(point, facing, figure);
+    const [p, n] = bendLoose(point, facing, piece);
     const z = p[2] * puffiness;
     const y = p[1] - solid.middle;
     const nz = n[2] / puffiness;
@@ -67,7 +67,7 @@ export function placer(figure: Figure, pixels: number) {
   };
 }
 
-function bendLoose([x, y, z]: Vec3, [nx, ny, nz]: Vec3, { joint, pose }: Figure): [Vec3, Vec3] {
+function bendLoose([x, y, z]: Vec3, [nx, ny, nz]: Vec3, { joint, pose }: Piece): [Vec3, Vec3] {
   const direction = joint.length < 0 ? -1 : 1;
   const length = Math.abs(joint.length);
   const t = Math.min(1, ((y - joint.base) * direction) / length);

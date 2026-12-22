@@ -1,6 +1,7 @@
 import { bodies, bodyNames, type BodyName, type Face } from "../bodies/catalog";
 import type { Settings } from "../settings";
 import { parseHex } from "../color";
+import { warnOnce } from "../warn";
 import { fraction, hash, pick } from "./hash";
 import { palette, paletteFrom, type Palette } from "./palette";
 import { temperaments, type TemperamentName } from "./temperaments";
@@ -48,6 +49,7 @@ export function inColor(character: Character, color: string | undefined): Charac
   const last = recolored.get(character);
   if (last?.color === color) return last.character;
   const hex = parseHex(color);
+  if (!hex) warnOnce(`"${color}" is not a hex colour, like #ff5500`);
   const changed = hex ? { ...character, ...paletteFrom(hex) } : character;
   recolored.set(character, { color, character: changed });
   return changed;

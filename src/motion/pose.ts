@@ -1,5 +1,6 @@
 import type { Character } from "../character/character";
 import { temperaments, type Temperament } from "../character/temperaments";
+import type { MarkMoment, MarkName } from "../marks/mark";
 import { bodies } from "../bodies/catalog";
 import { HOVER_HEIGHT } from "./gaits/float";
 
@@ -25,6 +26,7 @@ export interface Pose {
   joy: number;
   squint: number;
   shut: number;
+  mark: MarkMoment | null;
 }
 export type Bend = readonly [aside: number, front: number];
 
@@ -35,6 +37,8 @@ export interface Wish {
   /** Turns the whole body further than looking alone would. */
   turn?: number;
   lean?: number;
+  /** Bends it like jelly. */
+  wobble?: number;
   tilt?: number;
   stretch?: number;
   eyeScale?: number;
@@ -44,6 +48,12 @@ export interface Wish {
   joy?: number;
   squint?: number;
   shut?: number;
+  /** Shown over its head for as long as it is asked for. */
+  mark?: MarkName;
+  /** How far it is into what it is saying, for `speechAt`. */
+  speechTime?: number;
+  /** Breathes slowly and deeply. */
+  isAsleep?: boolean;
 }
 
 export function restingPose({ temperament, body, side }: Character): Pose {
@@ -69,5 +79,6 @@ export function restingPose({ temperament, body, side }: Character): Pose {
     joy: eyes.joy ?? 0,
     squint: eyes.squint ?? 0,
     shut: 0,
+    mark: null,
   };
 }

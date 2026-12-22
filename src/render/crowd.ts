@@ -1,5 +1,6 @@
 import { FLOOR, FRAME } from "../bodies/layout";
 import type { Character } from "../character/character";
+import { marksOf } from "../marks/figures";
 import { restingPose } from "../motion/pose";
 import { figureOf, type Subject } from "./figure";
 import { hasPool, POOL, shadowOf } from "./floor";
@@ -14,7 +15,11 @@ export function drawCrowd(parts: readonly Part[]): boolean {
   const theatre = stage();
   for (const part of parts) drawFloor(part);
   if (!theatre.isReady) return drawStills(parts);
-  const drawings = parts.map((part) => ({ figure: figureOf(part, part.context.canvas.width), pixels: part.context.canvas.width }));
+  const drawings = parts.map((part) => {
+    const pixels = part.context.canvas.width;
+    const figure = figureOf(part, pixels);
+    return { figure, marks: marksOf(part, figure, pixels), pixels };
+  });
   theatre.draw(drawings, (index, picture, x, y) => {
     const { context } = parts[index]!;
     const { pixels } = drawings[index]!;
@@ -66,7 +71,10 @@ function drawStills(parts: readonly Part[]) {
     }
     return false;
   }
-  for (const part of parts) drawStill(part, pixelsModule);
+  for (const part of parts) {
+    drawStill(part, pixelsModule);
+    if (part.marks && part.pose.mark) drawStillMarks(part, pixelsModule);
+  }
   return true;
 }
 
@@ -77,7 +85,7 @@ function drawStill({ context, character, finish, settings, pose }: Part, { rende
   if (still?.key !== key) {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = size;
-    const subject = { character, finish, background: false, settings: { ...settings, shadow: 0 }, pose: { ...restingPose(character), height: 0 } };
+    const subject = { character, finish, background: false, marks: false, settings: { ...settings, shadow: 0 }, pose: { ...restingPose(character), height: 0 } };
     canvas.getContext("2d")!.putImageData(new ImageData(renderPixels(subject, size), size), 0, 0);
     still = { key, canvas };
     stills.set(character, still);
@@ -89,4 +97,17 @@ function drawStill({ context, character, finish, settings, pose }: Part, { rende
   context.scale(1, pose.stretch);
   context.translate(-100, -FLOOR);
   context.drawImage(still.canvas, 0, 0, FRAME, FRAME);
+}
+
+let scratch: HTMLCanvasElement | null = null;
+
+function drawStillMarks(part: Part, { renderMarks }: PixelsModule) {
+  const { context } = part;
+  scratch ??= document.createElement("canvas");
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  for (const { data, left, top, width, height } of renderMarks(part, context.canvas.width)) {
+    Object.assign(scratch, { width, height });
+    scratch.getContext("2d")!.putImageData(new ImageData(data, width, height), 0, 0);
+    context.drawImage(scratch, left, top);
+  }
 }

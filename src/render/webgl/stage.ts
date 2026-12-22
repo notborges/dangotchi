@@ -1,20 +1,24 @@
 import { FIELD_SIZE } from "../../bodies/field";
-import { VERTEX_SIZE } from "../../bodies/mesh";
-import type { Solid } from "../../bodies/solid";
+import { VERTEX_SIZE, type Form } from "../../bodies/mesh";
 import { finishNames, traitsOf } from "../../finishes";
 import { EYE_VERTICES, eyeTriangles, writeEyeVertices } from "../eye-mesh";
-import type { Figure } from "../figure";
-import { CORE_INSET, EYE_SHADOW, OUTLINE_GROWTH } from "../layers";
+import type { MarkPiece } from "../../marks/figures";
+import type { Figure, Piece } from "../figure";
+import { CORE_INSET, EYE_SHADOW } from "../layers";
 import { markingIndex } from "../markings";
 import { Program } from "./program";
 import { bodyVertexShader, eyeVertexShader, fragmentShader, PASS } from "./shaders";
 
 const SHEET_SIZE = 2048;
 const GAP = 2;
+/** Bodies stay behind this, whatever way they are turned. */
+const NEAREST_BODY = 0.25;
+const MARK_DEPTH = 0.02;
 const FLOATS_PER_FIGURE = EYE_VERTICES * 4;
 
 export interface Drawing {
   figure: Figure;
+  marks: readonly MarkPiece[];
   pixels: number;
 }
 interface Spot {
@@ -23,7 +27,6 @@ interface Spot {
 }
 interface Uploaded {
   vertices: WebGLVertexArrayObject;
-  field: WebGLTexture;
   count: number;
 }
 
@@ -36,7 +39,8 @@ class Stage {
   private eyeArray!: WebGLVertexArrayObject;
   private eyeBuffer!: WebGLBuffer;
   private eyeVertices = new Float32Array(0);
-  private readonly uploaded = new Map<Solid, Uploaded>();
+  private readonly uploaded = new Map<Form, Uploaded>();
+  private readonly fields = new Map<Float32Array, WebGLTexture>();
   isReady = false;
 
   constructor() {
@@ -65,6 +69,7 @@ class Stage {
     if (!gl) return;
     this.gl = gl;
     this.uploaded.clear();
+    this.fields.clear();
     try {
       this.body = new Program(gl, bodyVertexShader, fragmentShader);
       this.eyes = new Program(gl, eyeVertexShader, fragmentShader);
@@ -86,7 +91,7 @@ class Stage {
     this.isReady = true;
   }
 
-  private upload(solid: Solid): Uploaded {
+  private upload(solid: Form): Uploaded {
     const known = this.uploaded.get(solid);
     if (known) return known;
     const { gl } = this;
@@ -100,16 +105,24 @@ class Stage {
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, solid.triangles, gl.STATIC_DRAW);
-    const field = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, field);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, FIELD_SIZE, FIELD_SIZE, 0, gl.RED, gl.FLOAT, solid.field);
+    const made = { vertices, count: solid.triangles.length };
+    this.uploaded.set(solid, made);
+    return made;
+  }
+
+  private uploadField(field: Float32Array): WebGLTexture {
+    const known = this.fields.get(field);
+    if (known) return known;
+    const { gl } = this;
+    const texture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, FIELD_SIZE, FIELD_SIZE, 0, gl.RED, gl.FLOAT, field);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    const made = { vertices, field, count: solid.triangles.length };
-    this.uploaded.set(solid, made);
-    return made;
+    this.fields.set(field, texture);
+    return texture;
   }
 
   private drawSheet(drawings: readonly Drawing[], spots: readonly Spot[], width: number, height: number) {
@@ -123,28 +136,56 @@ class Stage {
     gl.enable(gl.SCISSOR_TEST);
     this.uploadEyes(drawings);
 
-    const uniforms = drawings.map(({ figure, pixels }, i) => {
+    const cells = drawings.map(({ pixels }, i) => {
       const { x, y } = spots[i]!;
-      const cell = [((x + pixels / 2) / sheet.width) * 2 - 1, 1 - ((y + pixels / 2) / sheet.height) * 2, pixels / sheet.width, pixels / sheet.height];
-      return uniformsFor(figure, cell);
+      return [((x + pixels / 2) / sheet.width) * 2 - 1, 1 - ((y + pixels / 2) / sheet.height) * 2, pixels / sheet.width, pixels / sheet.height];
     });
+    const uniforms = drawings.map(({ figure }, i) => uniformsFor(figure, cells[i]!));
+    const aimAt = (i: number) => {
+      const { x, y } = spots[i]!;
+      const { pixels } = drawings[i]!;
+      gl.scissor(x, sheet.height - y - pixels, pixels, pixels);
+    };
     for (const program of [this.body, this.eyes]) {
       program.use();
-      drawings.forEach(({ figure, pixels }, i) => {
-        const { x, y } = spots[i]!;
-        gl.scissor(x, sheet.height - y - pixels, pixels, pixels);
+      drawings.forEach(({ figure }, i) => {
+        aimAt(i);
         program.set(uniforms[i]!);
         if (program === this.body) this.drawBody(figure);
         else this.drawEyes(figure, i);
       });
     }
+    if (drawings.some(({ marks }) => marks.length > 0)) this.body.use();
+    drawings.forEach(({ marks }, i) => {
+      if (marks.length > 0) aimAt(i);
+      marks.forEach((piece, order) => {
+        this.body.set(uniformsFor(piece, cells[i]!));
+        this.drawMark(piece, order);
+      });
+    });
     gl.disable(gl.SCISSOR_TEST);
     return "transferToImageBitmap" in canvas ? canvas.transferToImageBitmap() : canvas;
   }
 
-  private drawBody({ solid, finish }: Figure) {
+  /** Each solid gets a slice of the depth in front of everything before it. */
+  private drawMark(piece: MarkPiece, index: number) {
     const { gl, body } = this;
-    const { outline = 0, frayed, seeThrough } = traitsOf(finish);
+    const near = NEAREST_BODY - (index + 1) * MARK_DEPTH;
+    gl.depthRange(near, near + MARK_DEPTH);
+    if (piece.isStroke) {
+      const { vertices, count } = this.upload(piece.solid);
+      gl.bindVertexArray(vertices);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      body.set({ pass: PASS.eyes, grow: 0 });
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+    } else this.drawBody(piece);
+    gl.depthRange(0, 1);
+  }
+
+  private drawBody({ solid, finish, line }: Piece) {
+    const { gl, body } = this;
+    const { frayed, seeThrough } = traitsOf(finish);
     const { vertices, count } = this.upload(solid);
     gl.bindVertexArray(vertices);
     gl.enable(gl.CULL_FACE);
@@ -152,9 +193,9 @@ class Stage {
       body.set({ pass, grow });
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
     };
-    if (outline) {
+    if (line.inside) {
       gl.cullFace(gl.FRONT);
-      draw(PASS.line, OUTLINE_GROWTH);
+      draw(PASS.line, line.outside);
     }
     if (seeThrough) {
       gl.cullFace(gl.FRONT);
@@ -162,18 +203,18 @@ class Stage {
     }
     gl.cullFace(gl.BACK);
     if (frayed) draw(PASS.core, -CORE_INSET);
-    draw(PASS.body, -outline);
+    draw(PASS.body, -line.inside);
   }
 
-  private drawEyes({ solid, finish, light, eyeColor, eyeShadow }: Figure, index: number) {
+  private drawEyes({ solid, finish, light, line, eyeColor, eyeShadow }: Figure, index: number) {
     const { gl, eyes } = this;
-    const { outline = 0, eyeShadow: hasShadow } = traitsOf(finish);
+    const { eyeShadow: hasShadow } = traitsOf(finish);
     gl.disable(gl.CULL_FACE);
-    gl.bindTexture(gl.TEXTURE_2D, this.upload(solid).field);
+    gl.bindTexture(gl.TEXTURE_2D, this.uploadField(solid.field));
     gl.bindVertexArray(this.eyeArray);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.eyeBuffer);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, index * FLOATS_PER_FIGURE * 4);
-    eyes.set({ pass: PASS.eyes, grow: -outline });
+    eyes.set({ pass: PASS.eyes, grow: -line.inside });
     const draw = (color: Figure["eyeColor"], opacity: number, distance: number) => {
       eyes.set({ eyeColor: color, opacity, slide: [-light[0] * distance, light[1] * distance] });
       gl.drawElements(gl.TRIANGLES, eyeTriangles.length, gl.UNSIGNED_SHORT, 0);
@@ -219,7 +260,7 @@ function pack(drawings: readonly Drawing[], start: number) {
   return { spots, width, height: y + rowHeight };
 }
 
-const uniformsFor = ({ solid, pose, settings, paints, markingPaint, joint, face, ear, eyePatch, ...figure }: Figure, cell: number[]) => ({
+const uniformsFor = ({ solid, pose, settings, paints, markingPaint, joint, face, ear, eyePatch, ...figure }: Piece, cell: readonly number[]) => ({
   cell,
   rotation: figure.rotation,
   bodyMiddle: solid.middle,
@@ -239,7 +280,9 @@ const uniformsFor = ({ solid, pose, settings, paints, markingPaint, joint, face,
   strength: settings.texture,
   cheeks: settings.cheeks,
   twoTone: settings.twoTone,
-  grainOffset: figure.grainOffset,
+  grainSpan: [figure.grain.scale, figure.grain.offset],
+  opacity: figure.opacity,
+  density: figure.density,
   light: figure.light,
   finish: finishNames.indexOf(figure.finish),
   paintBase: paints.base,
@@ -251,6 +294,7 @@ const uniformsFor = ({ solid, pose, settings, paints, markingPaint, joint, face,
   juice: paints.juice,
   room: paints.room,
   line: figure.lineColor,
+  eyeColor: figure.eyeColor,
   hasPatch: figure.hasPatch,
   markings: markingIndex(figure.markings),
   markingBase: markingPaint.base,

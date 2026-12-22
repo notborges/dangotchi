@@ -13,10 +13,11 @@ export class Blinking {
 
   constructor(private readonly temperament: TemperamentName) {}
 
-  /** A big change of gaze often hides behind a blink, as real ones do. */
-  update(energyDt: number, dt: number, gazeJumped: boolean) {
+  /** A big change of gaze often hides behind a blink, as real ones do. Wide eyes stay open. */
+  update(energyDt: number, dt: number, { gazeJumped, isStaring }: { gazeJumped: boolean; isStaring: boolean }) {
     this.untilNext -= energyDt;
     this.sinceLast += dt / this.slowness;
+    if (isStaring) return;
     const isDue = this.untilNext < 0 && this.sinceLast > DURATION;
     const hidesGaze = gazeJumped && this.sinceLast > 0.8 && !this.isDouble;
     if (!isDue && !(hidesGaze && Math.random() < 0.3)) return;

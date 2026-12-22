@@ -1,13 +1,25 @@
+import type { Temperament, TemperamentName } from "../character/temperaments";
 import { mix, random } from "../math";
-import type { Behaviour } from "./moment";
+import type { Moment } from "./moment";
+import type { Wish } from "./pose";
 
 export type ActName =
   | "look" | "glance" | "tilt" | "doze" | "yawn" | "huff" | "bounce" | "shiver"
-  | "sway" | "think" | "squint" | "peek" | "doubletake" | "stretch" | "twirl" | "away";
+  | "sway" | "think" | "squint" | "peek" | "doubletake" | "stretch" | "twirl" | "away" | "meet";
+
+/** Things it does by itself. How long they take depends on chance, and on how quick this one is. */
+interface ActMoment extends Moment {
+  progress: number;
+  duration: number;
+  aimX: number;
+  aimY: number;
+  temperament: Temperament;
+  temperamentName: TemperamentName;
+}
 
 interface Act {
   duration: number | readonly [min: number, max: number];
-  play: Behaviour;
+  play(moment: ActMoment): Wish;
 }
 
 const swell = (progress: number) => Math.sin(Math.PI * progress);
@@ -31,7 +43,7 @@ export const acts: Record<ActName, Act> = {
 
   doze: {
     duration: [4.5, 7],
-    play({ progress, side, aimX, temperament, once, jump }) {
+    play({ progress, side, aimX, temperament, duration, at, jump }) {
       if (progress < 0.82) {
         const depth = progress / 0.82;
         return {
@@ -44,7 +56,7 @@ export const acts: Record<ActName, Act> = {
           lean: side * depth * 0.4,
         };
       }
-      once(0, true, () => jump(150));
+      at(duration * 0.82, () => jump(150));
       return { x: progress < 0.9 ? 0 : side, y: -0.1, lid: 0, eyeScale: 1.15, stretch: 1.05, shut: 0 };
     },
   },
@@ -59,17 +71,17 @@ export const acts: Record<ActName, Act> = {
 
   huff: {
     duration: 2.4,
-    play({ progress, side, once, squash }) {
+    play({ progress, duration, side, at, nudge }) {
       if (progress < 0.4) return { x: side * 0.4, y: -0.2, stretch: 1.09, slope: 0.95, lid: 0.3 };
-      once(0, true, () => squash(3.4));
+      at(duration * 0.4, () => nudge("stretch", -3.4));
       return { x: side, y: 0.1, lean: side * 0.8, stretch: 0.95, slope: 0.9, lid: 0.42 };
     },
   },
 
   bounce: {
     duration: 1.9,
-    play({ seconds, once, jump }) {
-      for (const i of [0, 1, 2]) once(i, seconds > 0.12 + i * 0.48, () => jump(215));
+    play({ seconds, at, jump }) {
+      for (const i of [0, 1, 2]) at(0.12 + i * 0.48, () => jump(215));
       return { x: Math.sin(seconds * 6) * 0.3, y: -0.3, joy: 1, tilt: Math.sin(seconds * 6.5) * 5 };
     },
   },
@@ -116,10 +128,10 @@ export const acts: Record<ActName, Act> = {
 
   doubletake: {
     duration: 1.9,
-    play({ progress, side, once, jump }) {
+    play({ progress, duration, side, at, jump }) {
       if (progress < 0.3) return { x: side * 0.9, y: 0 };
       if (progress < 0.48) return { x: -side * 0.3, y: 0.1 };
-      once(0, true, () => jump(130));
+      at(duration * 0.48, () => jump(130));
       return { x: side, y: -0.1, eyeScale: 1.16, lid: 0, lean: -side * 0.35, slope: -0.1 };
     },
   },
@@ -136,8 +148,8 @@ export const acts: Record<ActName, Act> = {
 
   twirl: {
     duration: 1.9,
-    play({ progress, seconds, side, once, jump, twirl }) {
-      once(0, seconds > 0.05, () => {
+    play({ progress, side, at, jump, twirl }) {
+      at(0.05, () => {
         jump(235);
         twirl(side);
       });
@@ -153,12 +165,38 @@ export const acts: Record<ActName, Act> = {
       return { x: 0, y: 0 };
     },
   },
+
+  /** Someone next door looked over, from the direction it is aimed at. */
+  meet: {
+    duration: [1.3, 2.4],
+    play({ progress, duration, aimX: x, aimY: y, temperament, temperamentName, at, jump }) {
+      switch (temperamentName) {
+        case "shy":
+          return progress < 0.35 ? { x, y } : { x: -x, y: 0.6, lean: -x * 0.7, stretch: 0.9 };
+        case "grumpy":
+          return progress < 0.45 ? { x, y, lid: 0.35, slope: 1 } : { x: -x, y: 0, lid: 0.45, slope: 0.9, lean: -x * 0.6 };
+        case "suspicious":
+          return { x, y, lid: 0.3, squint: 0.62, lean: -x * 0.4 };
+        case "cheerful":
+          at(duration * 0.2, () => jump(180));
+          return { x, y, joy: 1, lean: x * 0.6 };
+        case "nervous":
+          return { x, y, eyeScale: 1.2, lean: -x * 0.6 };
+        default:
+          return { x, y, lean: x * 0.45, tilt: x * 5, joy: temperament.eyes.joy ?? 0 };
+      }
+    },
+  },
 };
 
-export function pickAct(weights: Partial<Record<ActName, number>>): { name: ActName; duration: number } {
+export function pickAct(weights: Partial<Record<ActName, number>>): ActName {
   const options = Object.entries(weights) as [ActName, number][];
   let remaining = Math.random() * options.reduce((sum, [, weight]) => sum + weight, 0);
   const [name] = options.find(([, weight]) => (remaining -= weight) < 0) ?? options[0]!;
+  return name;
+}
+
+export function durationOf(name: ActName) {
   const { duration } = acts[name];
-  return { name, duration: typeof duration === "number" ? duration : random(...duration) };
+  return typeof duration === "number" ? duration : random(...duration);
 }

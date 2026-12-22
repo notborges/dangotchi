@@ -7,11 +7,13 @@ export const VERTEX_SIZE = 6;
 const SILHOUETTE_POINTS = 160;
 const GOLDEN_ANGLE = 2.399963;
 
-export interface Mesh {
+export interface Form {
   /** Position from the floor's middle with y up, then the normal: six numbers a vertex. */
   vertices: Float32Array;
   triangles: Uint16Array;
   middle: number;
+}
+export interface Mesh extends Form {
   /** The furthest vertex in every direction, enough to know what touches the floor however it is turned. */
   extremes: Float32Array;
 }

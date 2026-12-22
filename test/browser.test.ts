@@ -42,6 +42,12 @@ describe.skipIf(!existsSync(chromePath))("in a browser", () => {
     expect(Object.entries(differences).filter(([, difference]) => difference > 0.01)).toEqual([]);
   }, 15_000);
 
+  test.each([true, false])("the live marks and the ones in the PNG are the same, with WebGL %p", async (webgl) => {
+    await using view = await open({ motion: "reduce", webgl });
+    const wrong = await view.evaluate<Record<string, number>>("suite.compareMarks()");
+    expect(Object.entries(wrong).filter(([, share]) => !(share < 0.2))).toEqual([]);
+  }, 30_000);
+
   test.each<MountName>(["element", "react", "vue"])("%s shows, changes and removes an avatar", async (kind) => {
     await using view = await open({ motion: "reduce" });
     const result = await view.evaluate<{ difference: number }>(`suite.use("${kind}")`);
@@ -53,6 +59,36 @@ describe.skipIf(!existsSync(chromePath))("in a browser", () => {
     await using view = await open({ motion: "reduce" });
     expect(await view.evaluate<number>(`suite.changeDefaults("${kind}")`)).toBeLessThan(0.01);
   }, 15_000);
+
+  test.each<MountName>(["element", "react", "vue"])("%s goes on with what it was told under another name, and only shows it with reduced motion", async (kind) => {
+    await using view = await open({ motion: "reduce" });
+    expect(await view.evaluate<string[]>(`suite.goOn("${kind}")`)).toEqual(["sparkles", "thought", "none", "thought", "sweat", "thought", "none"]);
+  }, 20_000);
+
+  test("an element can be told things before it is on the page, moved, and given methods of its own", async () => {
+    await using view = await open({ motion: "reduce" });
+    expect(await view.evaluate<string[]>("suite.moveElement()")).toEqual(["sound", "sound", "sparkles"]);
+  }, 15_000);
+
+  test("a still one is only drawn again when something about it changes", async () => {
+    await using view = await open({ motion: "no-preference" });
+    const { drawsWithoutChange, difference } = await view.evaluate<{ drawsWithoutChange: number; difference: number }>("suite.renderAgain()");
+    expect(drawsWithoutChange).toBe(0);
+    expect(difference).toBeLessThan(0.01);
+  }, 15_000);
+
+  test("rows inside of a closed web component wake their own, also next to one with a broken hoverArea", async () => {
+    await using view = await open({ motion: "no-preference" });
+    const rows = await view.evaluate<number[]>("suite.showRows()");
+    const pointAt = (x: number, y: number) => view.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await pointAt(300, rows[1]!);
+    expect(await view.evaluate<boolean[]>("suite.movesInRows()")).toEqual([false, false]);
+    await pointAt(300, rows[0]!);
+    expect(await view.evaluate<boolean[]>("suite.movesInRows()")).toEqual([true, false]);
+    await pointAt(50, rows[1]!);
+    await Bun.sleep(3000);
+    expect(await view.evaluate<boolean[]>("suite.movesInRows()")).toEqual([false, true]);
+  }, 20_000);
 
   test("dragging turns it around only when it is interactive, and is not a click", async () => {
     await using view = await open({ motion: "no-preference" });

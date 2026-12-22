@@ -15,6 +15,8 @@ export interface LookOptions {
 }
 
 export interface Defaults extends Omit<LookOptions, "body"> {
+  /** Shows a sign over its head for what it is doing, like a question mark. */
+  marks?: boolean;
   /** Notices the cursor when it comes near. */
   cursor?: boolean;
   /** Now and then catches the eye of a neighbour that is social too. */
@@ -44,6 +46,7 @@ export const resolve = (options: Defaults) => ({
   finish: options.finish ?? defaults.finish ?? "soft",
   color: options.color ?? defaults.color,
   background: options.background ?? defaults.background ?? false,
+  marks: options.marks ?? defaults.marks ?? false,
   cursor: options.cursor ?? defaults.cursor ?? false,
   social: options.social ?? defaults.social ?? false,
   interactive: options.interactive ?? defaults.interactive ?? false,

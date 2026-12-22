@@ -1,5 +1,6 @@
 import { clamp } from "../math";
-import type { Cursor, Direction } from "../motion/attention";
+import type { Cursor } from "../motion/attention";
+import type { Direction } from "../motion/moment";
 import type { Point } from "./hover";
 
 export const centerOf = (element: Element): Point => {

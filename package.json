@@ -55,6 +55,7 @@
   },
   "scripts": {
     "build": "bun scripts/build.ts",
+    "prepack": "bun run build",
     "check": "tsc --noEmit",
     "test": "bun test",
     "site": "bun site/index.html",

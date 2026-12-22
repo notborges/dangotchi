@@ -5,14 +5,21 @@ const CLICK_DISTANCE = 5;
 /** Half the width of a typical body, as a share of the canvas, so the skin stays under the finger. */
 const BODY_RADIUS = 0.35;
 
+interface Touching {
+  isAllowed(): boolean;
+  onPoke(): void;
+  /** Ends it. */
+  signal: AbortSignal;
+}
+
 /** Lets someone poke it with a click and turn it by dragging. When they let go, it swings back to the front. */
-export function letTouch(canvas: HTMLCanvasElement, motion: Motion, isAllowed: () => boolean, onPoke: () => void) {
+export function letTouch(canvas: HTMLCanvasElement, motion: Motion, { isAllowed, onPoke, signal }: Touching) {
   let drag: { id: number; x: number; y: number; hasMoved: boolean } | null = null;
 
   canvas.addEventListener("pointerdown", ({ pointerId, clientX, clientY, button }) => {
     if (drag || button !== 0 || !isAllowed()) return;
     drag = { id: pointerId, x: clientX, y: clientY, hasMoved: false };
-  });
+  }, { signal });
   canvas.addEventListener("pointermove", ({ pointerId, clientX, clientY }) => {
     if (drag?.id !== pointerId) return;
     const x = clientX - drag.x;
@@ -26,7 +33,7 @@ export function letTouch(canvas: HTMLCanvasElement, motion: Motion, isAllowed: (
     const radius = canvas.getBoundingClientRect().width * BODY_RADIUS;
     motion.drag(x / radius, y / radius);
     Object.assign(drag, { x: clientX, y: clientY });
-  });
+  }, { signal });
   const end = ({ pointerId }: PointerEvent) => {
     if (drag?.id !== pointerId) return;
     if (drag.hasMoved) {
@@ -38,11 +45,11 @@ export function letTouch(canvas: HTMLCanvasElement, motion: Motion, isAllowed: (
   };
   canvas.addEventListener("click", () => {
     if (!isAllowed()) return;
-    motion.poke();
+    motion.do("poke");
     onPoke();
-  });
-  canvas.addEventListener("pointerup", end);
-  canvas.addEventListener("pointercancel", end);
+  }, { signal });
+  canvas.addEventListener("pointerup", end, { signal });
+  canvas.addEventListener("pointercancel", end, { signal });
 }
 
 const ignore = (event: Event) => {

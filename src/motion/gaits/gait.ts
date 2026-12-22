@@ -47,7 +47,6 @@ export interface Jolt {
 
 export interface Surroundings {
   cursorCloseness: number;
-  isBusy: boolean;
 }
 
 /** A body's own way of moving. `amount` runs from 0, like any other body, to 1. */
@@ -84,10 +83,6 @@ export abstract class Gait {
     return 0;
   }
   get extraTilt() {
-    return 0;
-  }
-  /** Returns how much of a knock its body absorbs. */
-  knock() {
     return 0;
   }
   follow(_dt: number, _wish: Wish, _jolt: Jolt) {}
