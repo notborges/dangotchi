@@ -6,9 +6,12 @@ export const CELL = 2;
 export const FIELD_SIZE = FRAME / CELL + 1;
 const CELLS = FIELD_SIZE * FIELD_SIZE;
 const AXES = [1, FIELD_SIZE] as const;
+const AROUND = [1, -1, FIELD_SIZE, -FIELD_SIZE, FIELD_SIZE + 1, FIELD_SIZE - 1, -FIELD_SIZE + 1, -FIELD_SIZE - 1];
 
-const RELAXATION_ROUNDS = 170;
-const RELAXATION = 1.93;
+const INFLATING_ROUNDS = 100;
+const SMOOTHING_ROUNDS = 60;
+const RELAXATION = 1.9;
+const EVENING_ROUNDS = 12;
 const EXTRAPOLATED_LAYERS = 4;
 const FALL_PER_CELL = 60;
 const THIN_RADIUS = 38;
@@ -26,24 +29,32 @@ export function* inflate({ shape }: Layout): Slices<Float32Array> {
     }
     if (j % 16 === 15) yield;
   }
-  const field = yield* relax(distance);
-  limitDepth(distance, field);
+  const inside = insideOf(distance);
+  const field = new Float32Array(CELLS);
+  yield* relax(inside, field, new Float32Array(CELLS).fill(1), INFLATING_ROUNDS);
+  limitDepth(inside, field);
   yield;
-  yield* roundThinParts(distance, field);
+  yield* roundThinParts(inside, field);
   yield;
-  const known = extrapolate(distance, field);
+  yield* smoothJoins(inside, field);
+  const known = extrapolate(inside, field);
   smooth(field, known);
   return field;
 }
 
-/** Solves Poisson's equation, using the exact distance to the outline next to it so the rim isn't a staircase. */
-function* relax(distance: Float32Array): Slices<Float32Array> {
-  const field = new Float32Array(CELLS);
-  const inside = new Int32Array(CELLS);
-  const weights = new Float64Array(CELLS * 5);
-  let count = 0;
-  for (let o = 0; o < CELLS; o++) {
-    if (distance[o]! >= 0) continue;
+/** The cells inside the outline, each with the pull of its right, left, lower and upper neighbour and of the air. */
+interface Inside {
+  /** From every cell to the outline, negative inside. */
+  distance: Float32Array;
+  cells: Int32Array;
+  weights: Float64Array;
+}
+
+/** Uses the exact distance to the outline next to it, so the rim isn't a staircase. */
+function insideOf(distance: Float32Array): Inside {
+  const cells = Int32Array.from(distance.keys()).filter((o) => distance[o]! < 0);
+  const weights = new Float64Array(cells.length * 5);
+  cells.forEach((o, k) => {
     const reach = (n: number) => (distance[n]! < 0 ? 1 : Math.max(0.04, distance[o]! / (distance[o]! - distance[n]!)));
     const e = reach(o + 1);
     const w = reach(o - 1);
@@ -52,26 +63,66 @@ function* relax(distance: Float32Array): Slices<Float32Array> {
     const total = 1 / (e * w) + 1 / (s * n);
     weights.set(
       [1 / (e * (e + w)) / total, 1 / (w * (e + w)) / total, 1 / (s * (s + n)) / total, 1 / (n * (s + n)) / total, (2 * CELL * CELL) / total],
-      count * 5,
+      k * 5,
     );
-    inside[count++] = o;
-  }
-  for (let round = 0; round < RELAXATION_ROUNDS; round++) {
-    for (let k = 0; k < count; k++) {
-      const o = inside[k]!;
+  });
+  return { distance, cells, weights };
+}
+
+const pullAround = (field: Float32Array, weights: Float64Array, o: number, p: number) =>
+  field[o + 1]! * weights[p]! +
+  field[o - 1]! * weights[p + 1]! +
+  field[o + FIELD_SIZE]! * weights[p + 2]! +
+  field[o - FIELD_SIZE]! * weights[p + 3]!;
+
+/** Solves Poisson's equation: finds the skin for how hard the air presses at every cell. */
+function* relax({ cells, weights }: Inside, field: Float32Array, pressure: Float32Array, rounds: number): Slices<void> {
+  for (let round = 0; round < rounds; round++) {
+    for (let k = 0; k < cells.length; k++) {
+      const o = cells[k]!;
       const p = k * 5;
-      field[o]! +=
-        RELAXATION *
-        (field[o + 1]! * weights[p]! +
-          field[o - 1]! * weights[p + 1]! +
-          field[o + FIELD_SIZE]! * weights[p + 2]! +
-          field[o - FIELD_SIZE]! * weights[p + 3]! +
-          weights[p + 4]! -
-          field[o]!);
+      field[o]! += RELAXATION * (pullAround(field, weights, o, p) + weights[p + 4]! * pressure[o]! - field[o]!);
     }
     if (round % 20 === 19) yield;
   }
-  return field;
+}
+
+/**
+ * Limiting and rounding leave steps, dents and creases where one part meets another. They show up as jumps in the
+ * pressure that would hold the skin in that shape, so it is inflated again with the same pressure without the jumps.
+ */
+function* smoothJoins(inside: Inside, field: Float32Array): Slices<void> {
+  const { distance, cells, weights } = inside;
+  const pressure = new Float32Array(CELLS);
+  for (let k = 0; k < cells.length; k++) {
+    const o = cells[k]!;
+    const p = k * 5;
+    pressure[o] = (field[o]! - pullAround(field, weights, o, p)) / weights[p + 4]!;
+  }
+  // Cut off by the outline, the cells along it can't tell.
+  const canTell = (o: number) => [o, o + 1, o - 1, o + FIELD_SIZE, o - FIELD_SIZE].every((n) => distance[n]! < 0);
+  yield* relax(inside, field, evenOut(inside, pressure, canTell), SMOOTHING_ROUNDS);
+}
+
+/** Evens values out within the body. Cells that aren't trusted first take the average of the trusted ones around them. */
+function evenOut({ distance, cells }: Inside, values: Float32Array, isTrusted: (cell: number) => boolean = () => true): Float32Array {
+  const even = values.slice();
+  for (const o of cells) {
+    if (isTrusted(o)) continue;
+    const trusted = AROUND.map((step) => o + step).filter(isTrusted);
+    if (trusted.length) even[o] = trusted.reduce((sum, n) => sum + values[n]!, 0) / trusted.length;
+  }
+  for (let round = 0; round < EVENING_ROUNDS; round++) {
+    for (const step of AXES) {
+      const before = even.slice();
+      for (const o of cells) {
+        const value = before[o]!;
+        if (distance[o - step]! < 0) even[o]! += (before[o - step]! - value) / 3;
+        if (distance[o + step]! < 0) even[o]! += (before[o + step]! - value) / 3;
+      }
+    }
+  }
+  return even;
 }
 
 function freeCells() {
@@ -88,15 +139,14 @@ function freeCells() {
 }
 
 /** Keeps the arms of a star or a plus from drowning in a swollen middle. */
-function limitDepth(distance: Float32Array, field: Float32Array) {
+function limitDepth(inside: Inside, field: Float32Array) {
+  const { distance } = inside;
   const covered = new Float32Array(CELLS);
-  let limit = new Float32Array(CELLS).fill(1);
-  const cells: number[] = [];
-  for (let o = 0; o < CELLS; o++) if (-distance[o]! / CELL >= 1) cells.push(o);
-  cells.sort((a, b) => distance[a]! - distance[b]! || a - b);
+  const limit = new Float32Array(CELLS).fill(1);
+  const deepestFirst = inside.cells.filter((o) => -distance[o]! >= CELL).sort((a, b) => distance[a]! - distance[b]! || a - b);
 
   const { firstFrom, take } = freeCells();
-  for (const o of cells) {
+  for (const o of deepestFirst) {
     const radius = -distance[o]! / CELL;
     const allowed = Math.min(1, (1.25 * distance[o]! * distance[o]!) / field[o]!);
     const reach = Math.floor(radius);
@@ -111,32 +161,13 @@ function limitDepth(distance: Float32Array, field: Float32Array) {
     }
   }
 
-  let weight = Float32Array.from(covered, (radius) => (radius > 0 ? 1 : 0));
-  for (let pass = 0; pass < 2; pass++) {
-    for (const step of AXES) {
-      const nextLimit = new Float32Array(CELLS).fill(1);
-      const nextWeight = new Float32Array(CELLS);
-      for (let o = 4 * step; o < CELLS - 4 * step; o++) {
-        let sum = 0;
-        let total = 0;
-        for (let s = -3; s <= 3; s++) {
-          sum += limit[o + s * step]! * weight[o + s * step]!;
-          total += weight[o + s * step]!;
-        }
-        if (total > 0) {
-          nextLimit[o] = sum / total;
-          nextWeight[o] = total / 7;
-        }
-      }
-      limit = nextLimit;
-      weight = nextWeight;
-    }
-  }
-  for (let o = 0; o < CELLS; o++) if (distance[o]! < 0) field[o]! *= limit[o]!;
+  const smoothLimit = evenOut(inside, limit, (o) => covered[o]! > 0);
+  for (const o of inside.cells) field[o]! *= smoothLimit[o]!;
 }
 
 /** Inflating flattens a thin part next to a big one, so those are rebuilt as the union of every ball that fits inside. */
-function* roundThinParts(distance: Float32Array, field: Float32Array): Slices<void> {
+function* roundThinParts(inside: Inside, field: Float32Array): Slices<void> {
+  const { distance } = inside;
   const room = new Float32Array(CELLS);
   const balls = new Float32Array(CELLS);
   const { points, rowStart } = outlinePoints(distance);
@@ -147,10 +178,11 @@ function* roundThinParts(distance: Float32Array, field: Float32Array): Slices<vo
       if (distance[j * FIELD_SIZE + i]! >= 0) continue;
       const { x, y, radius } = largestBall(i, j, points, rowStart);
       for (let cy = Math.ceil(y - radius); cy <= y + radius; cy++) {
-        for (let cx = Math.ceil(x - radius); cx <= x + radius; cx++) {
+        const highest = radius * radius - (cy - y) ** 2;
+        const halfWidth = Math.sqrt(highest);
+        for (let cx = Math.ceil(x - halfWidth); cx <= x + halfWidth; cx++) {
           const at = cy * FIELD_SIZE + cx;
-          const height = radius * radius - (cx - x) ** 2 - (cy - y) ** 2;
-          if (height < 0) continue;
+          const height = highest - (cx - x) ** 2;
           if (radius > room[at]!) room[at] = radius;
           if (height > balls[at]!) balls[at] = height;
         }
@@ -159,7 +191,7 @@ function* roundThinParts(distance: Float32Array, field: Float32Array): Slices<vo
   }
   yield;
 
-  const thinness = blendIntoBody(distance, room);
+  const thinness = blendIntoBody(inside, room);
   for (let o = 0; o < CELLS; o++) if (balls[o]) field[o] = field[o]! + (balls[o]! * CELL * CELL - field[o]!) * thinness[o]!;
 }
 
@@ -210,9 +242,10 @@ function largestBall(i: number, j: number, points: Float64Array, rowStart: Int32
   const normalX = (i - touchX) / radius;
   const normalY = (j - touchY) / radius;
   const reach = THIN_RADIUS / CELL;
-  const last = rowStart[Math.min(FIELD_SIZE, Math.floor(touchY + 2 * reach) + 2)]!;
+  const top = Math.max(0, Math.floor(touchY + (normalY - 1) * reach));
+  const bottom = Math.min(FIELD_SIZE, Math.floor(touchY + (normalY + 1) * reach) + 1);
   let grown = Infinity;
-  for (let p = rowStart[Math.max(0, Math.floor(touchY - 2 * reach) - 1)]!; p < last; p += 2) {
+  for (let p = rowStart[top]!, end = rowStart[bottom]!; p < end; p += 2) {
     const x = points[p]! - touchX;
     const y = points[p + 1]! - touchY;
     const ahead = x * normalX + y * normalY;
@@ -224,7 +257,8 @@ function largestBall(i: number, j: number, points: Float64Array, rowStart: Int32
 }
 
 /** 1 in thin parts, 0 in broad ones, with the change happening on the broad side so a stalk stays round to its foot. */
-function blendIntoBody(distance: Float32Array, room: Float32Array) {
+function blendIntoBody(inside: Inside, room: Float32Array) {
+  const { distance } = inside;
   let thinness = new Float32Array(CELLS);
   for (let o = 0; o < CELLS; o++) {
     const t = clamp((room[o]! * CELL - 20) / (THIN_RADIUS - 20), 0, 1);
@@ -238,28 +272,12 @@ function blendIntoBody(distance: Float32Array, room: Float32Array) {
     }
     thinness = widened;
   }
-  for (const step of AXES) {
-    const blurred = new Float32Array(CELLS);
-    for (let o = 2 * step; o < CELLS - 2 * step; o++) {
-      if (distance[o]! >= 0) continue;
-      let sum = 0;
-      let count = 0;
-      for (let k = -2; k <= 2; k++) {
-        if (distance[o + k * step]! >= 0) continue;
-        sum += thinness[o + k * step]!;
-        count++;
-      }
-      blurred[o] = sum / count;
-    }
-    thinness = blurred;
-  }
-  return thinness;
+  return evenOut(inside, thinness);
 }
 
 /** Continues the slope past the outline, then falls steadily, so the skin can be found from either side of it. */
-function extrapolate(distance: Float32Array, field: Float32Array) {
+function extrapolate({ distance }: Inside, field: Float32Array) {
   const known = Uint8Array.from(distance, (d) => (d < 0 ? 1 : 0));
-  const directions = [1, -1, FIELD_SIZE, -FIELD_SIZE, FIELD_SIZE + 1, FIELD_SIZE - 1, -FIELD_SIZE + 1, -FIELD_SIZE - 1];
   for (let layer = 0; layer < EXTRAPOLATED_LAYERS; layer++) {
     const added: [cell: number, value: number][] = [];
     for (let j = 2; j < FIELD_SIZE - 2; j++) {
@@ -268,7 +286,7 @@ function extrapolate(distance: Float32Array, field: Float32Array) {
         if (known[o]) continue;
         let sum = 0;
         let count = 0;
-        for (const step of directions) {
+        for (const step of AROUND) {
           if (!known[o + step] || !known[o + 2 * step]) continue;
           sum += 2 * field[o + step]! - field[o + 2 * step]!;
           count++;

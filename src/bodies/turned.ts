@@ -5,7 +5,7 @@ import type { Shape } from "./shapes";
 
 const MIDDLE = 100;
 /** How far from a hole its edge starts to curve in. */
-const HOLE_EDGE = 16;
+const HOLE_EDGE = 24;
 /** Under a flat base the skin would otherwise end in a cliff. */
 const STEEPEST = 450;
 
@@ -56,7 +56,7 @@ export function turn({ turned, hole }: Layout & { turned: Shape }): Float32Array
         continue;
       }
       const away = Math.min(1, hole(i * CELL, j * CELL) / HOLE_EDGE);
-      field[j * FIELD_SIZE + i] = value * clamp(1 - (1 - away) ** 2, -1, 1);
+      field[j * FIELD_SIZE + i] = value * clamp(1 - (1 - away) ** 3, -1, 1);
     }
   }
   smooth(field);
