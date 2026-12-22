@@ -88,7 +88,7 @@ const suite = {
       const canvas = document.createElement("canvas");
       canvas.style.width = canvas.style.height = "128px";
       host.replaceChildren(canvas);
-      const look = { body, finish, background: i % 2 === 0 };
+      const look = { body, finish, background: i % 2 === 0, color: i % 3 === 0 ? "#ffd84d" : undefined };
       const avatar = dangotchi(canvas, "Pedro", look);
       differences[`${finish} ${body}`] = await settledDifference(() => canvas, { name: "Pedro", ...look });
       avatar.remove();
@@ -156,19 +156,19 @@ const suite = {
     return dark;
   },
 
-  /** A few still ones. Returns where the first one is, once they are drawn. */
+  /** Two still ones in a row each. Returns a spot next to the first one, once they are drawn. */
   async showStill() {
-    host.innerHTML = '<dango-tchi name="Pedro" size="96" still></dango-tchi><dango-tchi name="Kate" size="96" still></dango-tchi>';
-    const canvases = [...host.children].map((each) => each.shadowRoot!.querySelector("canvas")!);
+    host.innerHTML = `${["Pedro", "Kate"].map((name) => `<p><dango-tchi name="${name}" size="96" still hover-area="p"></dango-tchi> ${name}</p>`).join("")}`;
+    const canvases = [...host.querySelectorAll("dango-tchi")].map((each) => each.shadowRoot!.querySelector("canvas")!);
     const differences = [];
     for (const [i, name] of ["Pedro", "Kate"].entries()) differences.push(await settledDifference(() => canvases[i], { name }));
     const { left, top } = canvases[0]!.getBoundingClientRect();
-    return { difference: Math.max(...differences), x: left + 48, y: top + 48 };
+    return { difference: Math.max(...differences), x: left + 200, y: top + 48 };
   },
-  cheerStill: () => (host.firstElementChild as HTMLElement & Reactions).cheer(),
+  cheerStill: () => host.querySelector("dango-tchi")!.cheer(),
   /** How many different pictures each one shows in a while, and how far the last one is from the PNG. */
   async watchStill(milliseconds: number) {
-    const canvases = [...host.children].map((each) => each.shadowRoot!.querySelector("canvas")!);
+    const canvases = [...host.querySelectorAll("dango-tchi")].map((each) => each.shadowRoot!.querySelector("canvas")!);
     const seen = canvases.map(() => new Set<string>());
     const end = performance.now() + milliseconds;
     while (performance.now() < end) {

@@ -54,6 +54,13 @@ export function hexToRgb(hex: string): Rgb {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+/** Turns `#f50` and `#ff5500` into the long form, and anything else into null. */
+export function parseHex(text: string): string | null {
+  const [, digits] = /^#((?:[\da-f]{3}){1,2})$/i.exec(text.trim()) ?? [];
+  if (!digits) return null;
+  return `#${digits.length === 3 ? digits.replace(/./g, "$&$&") : digits}`.toLowerCase();
+}
+
 export const oklchRgb = (l: number, c: number, h: number): Rgb => hexToRgb(oklch(l, c, h));
 
 export function hexToOklch(hex: string): Oklch {

@@ -1,4 +1,4 @@
-import { character } from "../character/character";
+import { character, inColor } from "../character/character";
 import { clamp } from "../math";
 import { restingPose } from "../motion/pose";
 import { resolve, type LookOptions } from "../options";
@@ -17,8 +17,8 @@ export interface Pixels {
 
 export function pixels(name: string, options: PngOptions = {}): Pixels {
   const size = Math.round(clamp(options.size ?? 256, 8, 2048));
-  const someone = character(name, options.body);
-  const { finish, background, settings } = resolve(options);
+  const { finish, color, background, settings } = resolve(options);
+  const someone = inColor(character(name, options.body), color);
   const subject = {
     character: someone,
     finish,

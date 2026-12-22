@@ -14,11 +14,13 @@ export const Dangotchi = defineComponent({
     size: { type: Number, default: 64 },
     body: String as PropType<BodyName>,
     finish: String as PropType<FinishName>,
+    color: String,
     background: { type: Boolean, default: undefined },
     cursor: { type: Boolean, default: undefined },
     social: { type: Boolean, default: undefined },
     interactive: { type: Boolean, default: undefined },
     still: { type: Boolean, default: undefined },
+    hoverArea: String,
     label: { type: [String, Boolean] as PropType<string | false>, default: undefined },
     advanced: Object as PropType<Advanced>,
   },
@@ -26,8 +28,8 @@ export const Dangotchi = defineComponent({
     const canvas = shallowRef<HTMLCanvasElement>();
     let avatar: Avatar | null = null;
     const options = () => {
-      const { finish, background, cursor, social, interactive, still, label, advanced } = props;
-      return { finish, background, cursor, social, interactive, still, label, advanced };
+      const { finish, color, background, cursor, social, interactive, still, hoverArea, label, advanced } = props;
+      return { finish, color, background, cursor, social, interactive, still, hoverArea, label, advanced };
     };
     const create = () => {
       avatar?.remove();
@@ -43,6 +45,9 @@ export const Dangotchi = defineComponent({
       cheer: () => avatar?.cheer(),
       wince: () => avatar?.wince(),
       poke: () => avatar?.poke(),
+      listening: (on) => avatar?.listening(on),
+      thinking: (on) => avatar?.thinking(on),
+      talking: (on) => avatar?.talking(on),
       waiting: (on) => avatar?.waiting(on),
       sleep: (on) => avatar?.sleep(on),
       follow: (element) => avatar?.follow(element),

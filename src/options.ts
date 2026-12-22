@@ -8,6 +8,8 @@ export interface LookOptions {
   finish?: FinishName;
   /** Picks the body yourself. The rest still comes from the name. */
   body?: BodyName;
+  /** A hex colour, like `#ff5500`. Otherwise it comes from the name. */
+  color?: string;
   background?: boolean;
   advanced?: Advanced;
 }
@@ -21,6 +23,8 @@ export interface Defaults extends Omit<LookOptions, "body"> {
   interactive?: boolean;
   /** Holds still until someone hovers over it or it has something to react to. */
   still?: boolean;
+  /** Selects an element around it, like `li`. Hovering anywhere in there wakes a still one too. */
+  hoverArea?: string;
 }
 
 let defaults: Defaults = {};
@@ -38,10 +42,12 @@ export function setDefaults(options: Defaults) {
 
 export const resolve = (options: Defaults) => ({
   finish: options.finish ?? defaults.finish ?? "soft",
+  color: options.color ?? defaults.color,
   background: options.background ?? defaults.background ?? false,
   cursor: options.cursor ?? defaults.cursor ?? false,
   social: options.social ?? defaults.social ?? false,
   interactive: options.interactive ?? defaults.interactive ?? false,
   still: options.still ?? defaults.still ?? false,
+  hoverArea: options.hoverArea ?? defaults.hoverArea,
   settings: { ...defaultSettings, ...defaults.advanced, ...options.advanced } satisfies Settings,
 });

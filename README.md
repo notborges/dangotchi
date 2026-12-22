@@ -79,7 +79,7 @@ const file = await png("Pedro", { size: 256, finish: "felt" });
 import { handler } from "dangotchi/server";
 
 Bun.serve({ fetch: handler() });
-// GET /Pedro.png?size=256&finish=felt&body=cat&background
+// GET /Pedro.png?size=256&finish=felt&body=cat&color=ff5500&background
 ```
 
 `handler` takes a standard `Request` and returns a `Response`. Sizes go up to 512 unless you pass `maxSize`, and `defaults` sets what is used when the address leaves something out.
@@ -93,11 +93,13 @@ Only the name is needed.
 | `size` | `64` | Width and height in pixels. `dangotchi()` fills the canvas you give it instead. |
 | `finish` | `"soft"` | What it's made of: `soft`, `vinyl`, `jelly`, `glass`, `felt`, `gradient`, `flat`, `cel`, `outline` or `crayon`. |
 | `body` | from the name | Any of `bodyNames`. |
+| `color` | from the name | Any hex colour, like `#ff5500`. The shading, eyes and background follow it. |
 | `background` | `false` | Adds a matching background colour. |
 | `cursor` | `false` | Reacts when the cursor comes near. |
 | `social` | `false` | Looks at other social avatars next to it now and then. |
 | `interactive` | `false` | Click to poke, drag to rotate. |
 | `still` | `false` | Holds still until someone hovers over it or you call a reaction. Good for long lists. |
+| `hoverArea` | | An element around it that wakes a `still` one too, like `li` for the whole row. |
 | `label` | the name | The label for screen readers. Use `false` if the name is already next to it. |
 | `advanced` | | Fine-tuning, like `{ eyeSize: 1.1, energy: 0.8 }`. Try them all in the [playground](https://dangotchi.mosi.sh/#playground) and copy the result. |
 
@@ -116,7 +118,7 @@ setDefaults({ finish: "felt", advanced: rosy }); // every avatar
 dangotchi(canvas, "Pedro", { advanced: rosy }); // just this one
 ```
 
-`setDefaults` takes `finish`, `background`, `cursor`, `social`, `interactive`, `still` and `advanced`. Avatars already on the page update too, and an avatar's own options always win. To turn something off for one avatar, pass `false`, or write `background="false"` in HTML.
+`setDefaults` takes `finish`, `color`, `background`, `cursor`, `social`, `interactive`, `still`, `hoverArea` and `advanced`. Avatars already on the page update too, and an avatar's own options always win. To turn something off for one avatar, pass `false`, or write `background="false"` in HTML.
 
 ## Reactions
 
@@ -127,6 +129,9 @@ Call a reaction when something happens in your app. Every personality does it di
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/cheer.webp" width="96" alt="" /> | `cheer()` | When something works. |
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/wince.webp" width="96" alt="" /> | `wince()` | When something fails. |
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/poke.webp" width="96" alt="" /> | `poke()` | When someone clicks it. `interactive` does this for you. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/listening.webp" width="96" alt="" /> | `listening(true)` | When someone is writing or talking to it. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/thinking.webp" width="96" alt="" /> | `thinking(true)` | While it works on an answer. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/talking.webp" width="96" alt="" /> | `talking(true)` | While its answer comes in. |
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/waiting.webp" width="96" alt="" /> | `waiting(true)` | While something loads. It gets bored, and eventually falls asleep. |
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/sleep.webp" width="96" alt="" /> | `sleep(true)` | When nobody is around. Wakes up when you pass `false`. |
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/follow.webp" width="96" alt="" /> | `follow(element)` | To watch an element or someone typing. |

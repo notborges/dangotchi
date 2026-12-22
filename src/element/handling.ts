@@ -45,14 +45,6 @@ export function letTouch(canvas: HTMLCanvasElement, motion: Motion, isAllowed: (
   canvas.addEventListener("pointercancel", end);
 }
 
-/** A finger that is only scrolling past doesn't count. */
-export function watchHover(canvas: HTMLCanvasElement, isInteractive: () => boolean, onHover: (at: { x: number; y: number } | null) => void) {
-  canvas.addEventListener("pointerenter", ({ pointerType, clientX, clientY }) => {
-    if (pointerType !== "touch" || isInteractive()) onHover({ x: clientX, y: clientY });
-  });
-  canvas.addEventListener("pointerleave", () => onHover(null));
-}
-
 const ignore = (event: Event) => {
   event.stopPropagation();
   event.preventDefault();

@@ -30,6 +30,9 @@ test("whatever happens to it, it stays in one piece and settles down again", () 
         () => motion.follow({ x: 1, y: 1 }),
         () => motion.lookAway(true),
         () => motion.waiting(true),
+        () => motion.do("listening", true),
+        () => motion.do("thinking", true),
+        () => motion.do("talking", true),
         () => motion.sleep(true),
         () => motion.poke(),
       ];
@@ -40,6 +43,7 @@ test("whatever happens to it, it stays in one piece and settles down again", () 
       motion.follow(null);
       motion.lookAway(false);
       motion.waiting(false);
+      for (const task of ["listening", "thinking", "talking"] as const) motion.do(task, false);
       motion.sleep(false);
 
       let hasOpenEyes = false;

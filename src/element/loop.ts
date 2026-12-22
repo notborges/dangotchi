@@ -1,5 +1,5 @@
 import { prepareSolid } from "../bodies/solid";
-import type { Character } from "../character/character";
+import { inColor, type Character } from "../character/character";
 import { clamp, random } from "../math";
 import { LONGEST_STEP, type Motion } from "../motion/motion";
 import { restingPose } from "../motion/pose";
@@ -8,6 +8,7 @@ import { resolve, whenDefaultsChange } from "../options";
 import { drawCrowd, type Part } from "../render/crowd";
 import type { DangotchiOptions } from "./avatar";
 import { centerOf, cursorFrom, directionTo, typingPoint } from "./gaze";
+import { watchHover, type Hoverable, type Point } from "./hover";
 
 export interface Member {
   canvas: HTMLCanvasElement;
@@ -43,12 +44,13 @@ const members = new Set<Member>();
 let isRunning = false;
 let restCheck: ReturnType<typeof setTimeout> | undefined;
 let nextMeeting = 0;
-let pointer: { x: number; y: number } | null = null;
+let pointer: Point | null = null;
 let isWatchingPointer = false;
 let visibility: IntersectionObserver | null = null;
 let reducedMotion: MediaQueryList | null = null;
 
 export function join(member: Member) {
+  if (!visibility) watchHover(hoverables);
   reducedMotion ??= matchMedia("(prefers-reduced-motion: reduce)");
   visibility ??= new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
@@ -72,13 +74,21 @@ export function rouse(member: Member) {
   wake();
 }
 
-export function hover(member: Member, at: { x: number; y: number } | null) {
-  member.isHovered = at !== null;
-  if (at) pointer = at;
-  if (resolve(member.options).still) rouse(member);
-}
-
 whenDefaultsChange(() => members.forEach(rouse));
+
+function* hoverables(): Generator<Hoverable> {
+  for (const member of members) {
+    const { still, hoverArea, interactive } = resolve(member.options);
+    if (!still && !member.isHovered) continue;
+    const onHover = (at: Point | null) => {
+      if (at) pointer = at;
+      if (member.isHovered === (at !== null)) return;
+      member.isHovered = at !== null;
+      rouse(member);
+    };
+    yield { canvas: member.canvas, hoverArea, isTouchable: interactive, onHover };
+  }
+}
 
 function watchPointer() {
   if (isWatchingPointer) return;
@@ -118,19 +128,19 @@ function tick(now: number) {
 }
 
 function partFor(member: Member, now: number, deadline: number): Part | null {
-  const { canvas, context, character, motion, settling, options, following, avoiding } = member;
+  const { canvas, context, motion, settling, options, following, avoiding } = member;
   const elapsed = now - member.drawnAt;
   if (elapsed < FRAME - TOLERANCE) return null;
   const box = canvas.getBoundingClientRect();
   if (box.width < 1 || (box.width < SMALL_WIDTH && elapsed < SMALL_FRAME - TOLERANCE)) return null;
   const pixels = clamp(Math.round(box.width * Math.min(MAX_PIXEL_RATIO, devicePixelRatio)), MIN_PIXELS, MAX_PIXELS);
-  if (!prepareSolid(character.body, pixels, deadline - performance.now())) {
+  if (!prepareSolid(member.character.body, pixels, deadline - performance.now())) {
     member.stillKey = "";
     return null;
   }
   member.drawnAt = now;
 
-  const { finish, background, cursor: isCurious, interactive, still, settings } = resolve(options);
+  const { finish, color, background, cursor: isCurious, interactive, still, settings } = resolve(options);
   if (interactive !== member.isInteractive) {
     member.isInteractive = interactive;
     // Dragging up and down still scrolls the page on a phone.
@@ -138,11 +148,12 @@ function partFor(member: Member, now: number, deadline: number): Part | null {
   }
   const isAwake = !still || member.isHovered || following !== null || avoiding !== null || motion.isBusy;
   const isStill = reducedMotion?.matches || (!isAwake && settling.isDone);
-  const stillKey = isStill ? JSON.stringify([pixels, finish, background, settings]) : "";
+  const stillKey = isStill ? JSON.stringify([pixels, finish, color, background, settings]) : "";
   if (isStill && stillKey === member.stillKey) return null;
   member.stillKey = stillKey;
 
   if (canvas.width !== pixels || canvas.height !== pixels) canvas.width = canvas.height = pixels;
+  const character = inColor(member.character, color);
   const look = { context, character, finish, background, settings };
   if (isStill) return { ...look, pose: restingPose(character) };
 
@@ -151,7 +162,7 @@ function partFor(member: Member, now: number, deadline: number): Part | null {
   else motion.follow(following && directionTo(typingPoint(following), box));
   const isLooking = isCurious || (still && member.isHovered);
   if (isLooking) watchPointer();
-  const cursor = isLooking && pointer ? cursorFrom(pointer, box) : null;
+  const cursor = isLooking && pointer ? cursorFrom(pointer, box, member.isHovered) : null;
   const seconds = clamp(elapsed / 1000, 0, LONGEST_STEP);
   return { ...look, pose: settling.between(motion.step(seconds, settings, cursor), isAwake, seconds) };
 }

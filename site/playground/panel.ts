@@ -6,7 +6,9 @@ import { change, keepAvatar, onChange, ownBody, state } from "../state";
 import { star } from "./stage";
 
 /** Thirty-four of them side by side would be a lot of fidgeting. */
-const CALM = { energy: 0.6, movement: 0.4, turning: 0.4, gait: 0 };
+const CALM = { still: true, hoverArea: "label", label: false } as const;
+const COLORS = ["#f04e23", "#ff9f1a", "#ffd84d", "#35b85a", "#12b5cb", "#2f6bff", "#7a55ff", "#f552a8", "#ffb3cf", "#8a5a3c", "#26262b", "#ffffff"];
+const HEX = /^#?((?:[\da-f]{3}){1,2})$/i;
 
 function setUpTabs() {
   const tabs = document.querySelector<HTMLElement>(".tabs")!;
@@ -44,7 +46,7 @@ function setUpLook() {
     find("finishes").append(element);
     onChange(() => {
       input.checked = state.finish === finish;
-      slot.show(state.name, { finish, body: state.body, advanced: { ...state.advanced, ...CALM }, label: false });
+      slot.show(state.name, { finish, body: state.body, color: state.color, advanced: state.advanced, ...CALM });
     });
   }
   for (const body of bodyNames) {
@@ -55,11 +57,29 @@ function setUpLook() {
     find("bodies").append(element);
     onChange(() => {
       input.checked = (state.body ?? ownBody()) === body;
-      slot.show(state.name, { finish: state.finish, body, advanced: { ...state.advanced, ...CALM }, label: false });
+      slot.show(state.name, { finish: state.finish, body, color: state.color, advanced: state.advanced, ...CALM });
     });
   }
   find("own-body").onclick = () => change({ body: undefined });
   onChange(() => (find("own-body").hidden = state.body === undefined));
+
+  for (const color of COLORS) {
+    const { input, element } = option("color", color, () => change({ color }));
+    element.style.setProperty("--color", color);
+    find("colors").append(element);
+    onChange(() => (input.checked = state.color === color));
+  }
+  const hex = find<HTMLInputElement>("hex");
+  hex.oninput = () => {
+    const [, digits] = HEX.exec(hex.value.trim()) ?? [];
+    if (digits) change({ color: `#${digits.toLowerCase()}` });
+  };
+  hex.onblur = () => (hex.value = state.color ?? "");
+  find("own-color").onclick = () => change({ color: undefined });
+  onChange(() => {
+    find("own-color").hidden = state.color === undefined;
+    if (document.activeElement !== hex) hex.value = state.color ?? "";
+  });
 
   for (const name of ["background", "cursor", "interactive", "still"] as const) {
     const field = find<HTMLInputElement>(name);
@@ -114,9 +134,10 @@ function setUpTry() {
 function setUpCode() {
   const forEveryone = find<HTMLInputElement>("for-everyone");
   const refresh = codeExamples(find("playground-code"), "playground", (platform) => {
-    const { finish, background, cursor, interactive, still, advanced, name, body } = state;
+    const { finish, color, background, cursor, interactive, still, advanced, name, body } = state;
     const look = {
       finish: finish === "soft" ? undefined : finish,
+      color,
       background: background || undefined,
       cursor: cursor || undefined,
       interactive: interactive || undefined,

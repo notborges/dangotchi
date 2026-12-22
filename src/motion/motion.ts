@@ -11,6 +11,7 @@ import { defaultHandling, type Facing, type Gait, type Handling } from "./gaits/
 import type { Pose, Wish } from "./pose";
 import { reactions, type ReactionName } from "./reactions";
 import { Spring } from "./spring";
+import type { TaskName } from "./tasks";
 
 const FULL_TURN = Math.PI * 2;
 const GRAVITY = 1500;
@@ -89,6 +90,9 @@ export class Motion {
   }
   sleep(on: boolean) {
     if (this.attention.sleep(on)) this.start("wake", 1.3);
+  }
+  do(task: TaskName, on: boolean) {
+    this.attention.do(task, on);
   }
   follow(direction: Direction | null) {
     this.attention.target = direction;

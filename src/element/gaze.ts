@@ -1,10 +1,6 @@
 import { clamp } from "../math";
 import type { Cursor, Direction } from "../motion/attention";
-
-interface Point {
-  x: number;
-  y: number;
-}
+import type { Point } from "./hover";
 
 export const centerOf = (element: Element): Point => {
   const box = element.getBoundingClientRect();
@@ -19,12 +15,15 @@ export function directionTo(point: Point, box: DOMRect): Direction {
   return { x: clamp((point.x - face.x) / reach, -1, 1), y: clamp((point.y - face.y) / reach, -1, 1) };
 }
 
-export function cursorFrom(point: Point, box: DOMRect): Cursor | null {
+const HOVERED_FROM_AFAR = 0.4;
+
+export function cursorFrom(point: Point, box: DOMRect, isHovered: boolean): Cursor | null {
   const face = faceOf(box);
   const x = point.x - face.x;
   const y = point.y - face.y;
   const radius = box.width / 2;
-  const closeness = 1 - Math.max(0, Math.hypot(x, y) - radius * 0.6) / (radius * 4.2);
+  const nearness = 1 - Math.max(0, Math.hypot(x, y) - radius * 0.6) / (radius * 4.2);
+  const closeness = isHovered ? Math.max(HOVERED_FROM_AFAR, nearness) : nearness;
   if (closeness <= 0) return null;
   return { x: clamp(x / (radius * 1.7), -1, 1), y: clamp(y / (radius * 1.7), -1, 1), closeness };
 }

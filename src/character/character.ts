@@ -1,7 +1,8 @@
 import { bodies, bodyNames, type BodyName, type Face } from "../bodies/catalog";
 import type { Settings } from "../settings";
+import { parseHex } from "../color";
 import { fraction, hash, pick } from "./hash";
-import { palette, type Palette } from "./palette";
+import { palette, paletteFrom, type Palette } from "./palette";
 import { temperaments, type TemperamentName } from "./temperaments";
 
 export type PatchColor = "pale" | "tint" | "cream" | "dark";
@@ -37,6 +38,19 @@ export function character(name: string, bodyOverride?: BodyName): Character {
     faceLot: fraction(name, "face"),
     markingsLot: fraction(name, "fur"),
   };
+}
+
+const recolored = new WeakMap<Character, { color: string; character: Character }>();
+
+/** The same character in another colour. The last one is kept, because it is asked for on every frame. */
+export function inColor(character: Character, color: string | undefined): Character {
+  if (!color) return character;
+  const last = recolored.get(character);
+  if (last?.color === color) return last.character;
+  const hex = parseHex(color);
+  const changed = hex ? { ...character, ...paletteFrom(hex) } : character;
+  recolored.set(character, { color, character: changed });
+  return changed;
 }
 
 export function faceOf({ body, faceLot, markingsLot }: Character, settings: Settings): Face | null {

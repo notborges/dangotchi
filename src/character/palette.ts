@@ -1,4 +1,5 @@
-import { hexToOklch, oklch } from "../color";
+import { hexToOklch, oklch, type Oklch } from "../color";
+import { clamp } from "../math";
 
 const tones = {
   bright: {
@@ -41,7 +42,19 @@ export function palette(toneFraction: number, hueFraction: number): Palette {
   const turn = ((to.h - from.h + 540) % 360) - 180;
   const l = from.l + (to.l - from.l) * amount;
   const c = from.c + (to.c - from.c) * amount;
-  const h = (from.h + turn * amount + 360) % 360;
+  return paletteOf({ l, c, h: (from.h + turn * amount + 360) % 360 });
+}
+
+const DARKEST = 0.24;
+const LIGHTEST = 0.96;
+
+/** Pure black and white have no room left for light and shade. */
+export function paletteFrom(hex: string): Palette {
+  const { l, c, h } = hexToOklch(hex);
+  return paletteOf({ l: clamp(l, DARKEST, LIGHTEST), c, h });
+}
+
+function paletteOf({ l, c, h }: Oklch): Palette {
   return {
     color: oklch(l, c, h),
     eyeColor: l > 0.735 ? oklch(0.25, Math.min(0.05, c), h) : "#ffffff",

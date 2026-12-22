@@ -5,6 +5,8 @@ export interface State {
   finish: FinishName;
   /** Undefined while the name decides. */
   body?: BodyName;
+  /** Undefined while the name decides. */
+  color?: string;
   background: boolean;
   cursor: boolean;
   interactive: boolean;

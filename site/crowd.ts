@@ -9,7 +9,7 @@ const names = [
 
 export const strangers = (count: number) =>
   names.filter((name) => name !== state.name).sort(() => Math.random() - 0.5).slice(0, count);
-export const introduce = (name: string) => change({ name, body: undefined });
+export const introduce = (name: string) => change({ name, body: undefined, color: undefined });
 
 /** People to swap places with. */
 export function crowd(firstNames: string[], options: DangotchiOptions = {}) {

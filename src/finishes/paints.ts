@@ -16,6 +16,8 @@ export interface Paints {
   ink: Rgb;
 }
 
+/** Less colourful than this has no hue to speak of. */
+const GRAY = 0.004;
 const CACHE_LIMIT = 400;
 const cache = new Map<string, Paints>();
 export const unit = (rgb: Rgb): Rgb => [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255];
@@ -41,7 +43,7 @@ export function paintsFor(color: string, roomColor: string, { brightness, satura
     highlight: paint(shifted(base, isDark ? 0.2 : 0.1, 0.88, warm ? 9 : -6)),
     glow: paint(shifted(base, isDark ? 0.26 : 0.15, 1.05, warm ? 18 : -14)),
     juice: paint(shifted(base, isDark ? -0.03 : -0.07, 1.45, warm ? -6 : 5)),
-    neighbour: paint(oklch(Math.min(0.9, l + (isDark ? 0.24 : 0.14)), Math.max(c, 0.09), h + (warm ? 42 : -48))),
+    neighbour: paint(oklch(Math.min(0.9, l + (isDark ? 0.24 : 0.14)), c < GRAY ? c : Math.max(c, 0.09), h + (warm ? 42 : -48))),
     room: paint(roomColor),
     line: paint(oklch(Math.min(0.72, l), c, h)),
     ink: paint(oklch(isDark ? 0.17 : 0.27, Math.min(c, 0.09), h)),

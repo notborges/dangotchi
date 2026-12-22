@@ -16,7 +16,7 @@ const isOn = (value: string | null) => (value === null ? undefined : value !== "
 const oneOf = <T extends string>(options: readonly T[], value: string | null) => options.find((option) => option === value);
 
 export class DangotchiElement extends Base implements Reactions {
-  static readonly observedAttributes = ["name", "body", "size", "finish", "background", "cursor", "social", "interactive", "still", "label"];
+  static readonly observedAttributes = ["name", "body", "size", "finish", "background", "cursor", "social", "interactive", "still", "hover-area", "label", "color"];
   private avatar: Dangotchi | null = null;
   private advancedSettings: DangotchiOptions["advanced"];
 
@@ -51,6 +51,15 @@ export class DangotchiElement extends Base implements Reactions {
   poke() {
     this.avatar?.poke();
   }
+  listening(on: boolean) {
+    this.avatar?.listening(on);
+  }
+  thinking(on: boolean) {
+    this.avatar?.thinking(on);
+  }
+  talking(on: boolean) {
+    this.avatar?.talking(on);
+  }
   waiting(on: boolean) {
     this.avatar?.waiting(on);
   }
@@ -69,11 +78,13 @@ export class DangotchiElement extends Base implements Reactions {
     return {
       finish: oneOf(finishNames, this.getAttribute("finish")),
       body: oneOf(bodyNames, this.getAttribute("body")),
+      color: this.getAttribute("color") ?? undefined,
       background: isOn(this.getAttribute("background")),
       cursor: isOn(this.getAttribute("cursor")),
       social: isOn(this.getAttribute("social")),
       interactive: isOn(this.getAttribute("interactive")),
       still: isOn(this.getAttribute("still")),
+      hoverArea: this.getAttribute("hover-area") ?? undefined,
       label: label === "" ? false : (label ?? undefined),
       advanced: this.advancedSettings,
     };

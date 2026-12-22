@@ -81,7 +81,7 @@ describe.skipIf(!existsSync(chromePath))("in a browser", () => {
     expect(await eyesAfterDragging()).toBeGreaterThan(50);
   }, 15_000);
 
-  test("a still one only moves while someone hovers over it or it reacts", async () => {
+  test("a still one only moves while someone hovers over its row or it reacts", async () => {
     await using view = await open({ motion: "no-preference" });
     const watch = (milliseconds: number) => view.evaluate<{ moves: number[]; difference: number }>(`suite.watchStill(${milliseconds})`);
     const pointAt = (x: number, y: number) => view.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });

@@ -9,7 +9,7 @@ export function setUpHost() {
   onChange(() => {
     const { name } = state;
     const { body, temperament, color } = character(name, state.body);
-    document.documentElement.style.setProperty("--body", color);
+    document.documentElement.style.setProperty("--body", state.color ?? color);
     for (const element of document.querySelectorAll("[data-traits]")) element.textContent = `A ${temperament} ${body}`;
     for (const field of fields) {
       if (document.activeElement !== field) field.value = name;

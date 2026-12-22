@@ -62,9 +62,9 @@ export const snippets = {
     const imports = `import { png${setup && ", setDefaults"} } from "dangotchi/png";`;
     return paragraphs(imports, setup, `const file = await png(${JSON.stringify(name)}, ${literal({ size: 256, ...options })});`);
   },
-  Server({ name, finish, body, background, advanced }: Example, defaults?: Defaults) {
+  Server({ name, finish, body, color, background, advanced }: Example, defaults?: Defaults) {
     const { cursor, interactive, still, ...look } = { advanced, ...defaults };
-    const query = new URLSearchParams(present({ size: 256, finish, body, background }).map(([key, value]) => [key, String(value)]));
+    const query = new URLSearchParams(present({ size: 256, finish, body, color: color?.slice(1), background }).map(([key, value]) => [key, String(value)]));
     const options = present(look).length > 0 ? `{ defaults: ${literal(look)} }` : "";
     return `import { handler } from "dangotchi/server";\n\nBun.serve({ fetch: handler(${options}) });\n\n// GET /${encodeURIComponent(name)}.png?${query}`;
   },

@@ -40,8 +40,21 @@ test("the server turns down what it can't draw", async () => {
   const statusOf = async (path: string, init?: RequestInit) => (await ask(path, init)).status;
   expect(await statusOf("/Pedro.png?size=4000")).toBe(400);
   expect(await statusOf("/Pedro.png?finish=gold")).toBe(400);
+  expect(await statusOf("/Pedro.png?color=red")).toBe(400);
   expect(await statusOf("/Pedro.png?body=toString")).toBe(400);
   expect(await statusOf("/%E0%A4%A.png")).toBe(404);
   expect(await statusOf("/")).toBe(404);
   expect(await statusOf("/Pedro.png", { method: "POST" })).toBe(405);
+});
+
+test("a colour of your own is used, and one that isn't a colour is ignored", () => {
+  const middleOf = (color?: string) => {
+    const { data } = pixels("Pedro", { body: "ball", finish: "flat", color, size: SIZE });
+    const at = (SIZE * 0.75 * SIZE + SIZE / 2) * 4;
+    return [...data.subarray(at, at + 3)];
+  };
+  const [red, green, blue] = middleOf("#0a0");
+  expect(green).toBeGreaterThan(Math.max(red!, blue!) + 50);
+  expect(middleOf("#0a0")).toEqual(middleOf("#00AA00"));
+  expect(middleOf("nonsense")).toEqual(middleOf());
 });

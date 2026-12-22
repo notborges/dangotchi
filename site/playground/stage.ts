@@ -36,6 +36,9 @@ function addReactions() {
     button("Poke", () => star().poke()),
     button("Cheer", () => star().cheer()),
     button("Wince", () => star().wince()),
+    lasting("Listening", (on) => star().listening(on)),
+    lasting("Thinking", (on) => star().thinking(on)),
+    lasting("Talking", (on) => star().talking(on)),
     lasting("Waiting", (on) => star().waiting(on)),
     lasting("Sleep", (on) => star().sleep(on)),
   );

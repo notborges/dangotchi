@@ -36,7 +36,7 @@ export function setUpSettings() {
     cast.forEach(({ slot, label, isHost }, i) => {
       const name = isHost ? state.name : others[i - 1]!;
       label.textContent = name;
-      slot.show(name, { finish: state.finish, body: isHost ? state.body : undefined, advanced: isHost ? rosy : undefined, label: false });
+      slot.show(name, { finish: state.finish, body: isHost ? state.body : undefined, color: isHost ? state.color : undefined, advanced: isHost ? rosy : undefined, label: false });
     });
     setDefaults({ interactive: true, advanced: everyone });
   };
