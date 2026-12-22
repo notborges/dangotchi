@@ -8,13 +8,14 @@ export interface State {
   /** Undefined while the name decides. */
   color?: string;
   background: boolean;
+  marks: boolean;
   cursor: boolean;
   interactive: boolean;
   still: boolean;
   advanced: NonNullable<DangotchiOptions["advanced"]>;
 }
 
-export const state: State = { name: "Kate", finish: "soft", background: false, cursor: true, interactive: true, still: false, advanced: {} };
+export const state: State = { name: "Kate", finish: "soft", background: false, marks: true, cursor: true, interactive: true, still: false, advanced: {} };
 const listeners = new Set<() => void>();
 
 export function change(changes: Partial<State>) {

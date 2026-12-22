@@ -67,9 +67,10 @@
           <p class="aside">Works with npm, pnpm and yarn too. No dependencies.</p>
           <div id="usage-code"></div>
         </div>
-        <div class="chat" data-ui>
+        <div id="chat" class="chat" data-ui>
           <div class="chat-head"><canvas></canvas><div><b>Popo</b><span id="chat-status">Assistant</span></div></div>
           <ol id="chat-lines"></ol>
+          <div id="chat-replies" role="group" aria-label="Replies" hidden></div>
           <form id="chat-form">
             <input id="chat-field" aria-label="Message" placeholder="Write to Popo" maxlength="140" autocomplete="off" />
             <button class="round strong" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>
@@ -91,7 +92,11 @@
             </button>
           </div>
           <p class="traits" data-traits aria-live="polite"></p>
-          <div id="reactions" class="dock" role="group" aria-label="Reactions"></div>
+          <div id="actions" class="dock" role="group" aria-label="Actions"></div>
+          <label class="keep">
+            <span>Keep going</span>
+            <input id="keep-going" type="checkbox" role="switch" />
+          </label>
           <div id="crowd" class="crowd" role="group" aria-label="Other names"></div>
         </div>
 
@@ -117,6 +122,10 @@
             <label class="row">
               <span>Background</span>
               <input id="background" type="checkbox" role="switch" />
+            </label>
+            <label class="row">
+              <span>Marks</span>
+              <input id="marks" type="checkbox" role="switch" />
             </label>
             <label class="row">
               <span>Reacts to the cursor</span>
@@ -163,10 +172,17 @@
       <section id="react" class="react night">
         <div class="told">
           <h2>They react to your app</h2>
-          <p>Call a reaction when something happens. Every personality does it differently.</p>
+          <p>Call an action when something happens. Every personality does it differently.</p>
+          <p><code>cheer()</code> does it once. <code>cheer(true)</code> keeps going until you call <code>cheer(false)</code>.</p>
         </div>
-        <canvas id="actor"></canvas>
-        <div id="calls"></div>
+        <div class="actor"><canvas id="actor"></canvas></div>
+        <div class="calls">
+          <label class="keep">
+            <span>Keep going</span>
+            <input id="keep-calling" type="checkbox" role="switch" />
+          </label>
+          <div id="calls"></div>
+        </div>
       </section>
 
       <section id="settings" class="settings sheet">

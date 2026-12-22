@@ -1,5 +1,7 @@
 import type { Dangotchi } from "dangotchi";
 import { png } from "dangotchi/png";
+import type { ActionName } from "../../src/motion/actions";
+import { oneAtATime } from "../acting";
 import { crowd, introduce, strangers } from "../crowd";
 import { button, find, fromKeyboard, make } from "../dom";
 import { keepAvatar, onChange, state } from "../state";
@@ -11,55 +13,42 @@ const portrait = find("portrait");
 const nameField = find<HTMLInputElement>("name");
 const onStage = keepAvatar(portrait.querySelector("canvas")!);
 export const star = (): Dangotchi => onStage.avatar;
+const turns = oneAtATime(star, find<HTMLInputElement>("keep-going"));
+export const stopActing = turns.stop;
 
 function showStar() {
   const { name, ...look } = state;
   if (!onStage.show(name, look)) return;
-  stopReacting();
+  stopActing();
   portrait.classList.remove("arriving");
   void portrait.offsetWidth;
   portrait.classList.add("arriving");
   if (document.activeElement === nameField) star().follow(nameField);
 }
 
-let stopReacting = () => {};
+const labels: Record<ActionName, string> = {
+  poke: "Poke",
+  cheer: "Cheer",
+  wince: "Wince",
+  greet: "Greet",
+  listening: "Listen",
+  thinking: "Think",
+  talking: "Talk",
+  asking: "Ask",
+  waiting: "Wait",
+  sleep: "Sleep",
+};
 
-/** One at a time. The ones that last until they are told to stop only get a few seconds here. */
-function addReactions() {
-  const once = (label: string, react: () => void) =>
-    button(label, () => {
-      stopReacting();
-      react();
-    });
-  const lasting = (label: string, seconds: number, react: (avatar: Dangotchi, on: boolean) => void) => {
-    const element = once(label, () => {
-      const avatar = star();
-      react(avatar, true);
-      element.classList.add("playing");
-      const timer = setTimeout(() => stopReacting(), seconds * 1000);
-      stopReacting = () => {
-        clearTimeout(timer);
-        react(avatar, false);
-        element.classList.remove("playing");
-        stopReacting = () => {};
-      };
-    });
-    return element;
-  };
-  find("reactions").append(
-    once("Poke", () => star().poke()),
-    once("Cheer", () => star().cheer()),
-    once("Wince", () => star().wince()),
-    lasting("Listen", 6, (avatar, on) => avatar.listening(on)),
-    lasting("Think", 6, (avatar, on) => avatar.thinking(on)),
-    lasting("Talk", 5, (avatar, on) => avatar.talking(on)),
-    lasting("Wait", 10, (avatar, on) => avatar.waiting(on)),
-    lasting("Sleep", 6, (avatar, on) => avatar.sleep(on)),
-  );
+function addActions() {
+  for (const [action, label] of Object.entries(labels) as [ActionName, string][]) {
+    const element = button(label, () => turns.act(element, action));
+    element.ariaPressed = "false";
+    find("actions").append(element);
+  }
 }
 
 async function save() {
-  const { name, cursor: _, interactive: __, still: ___, ...look } = state;
+  const { name, marks: _, cursor: __, interactive: ___, still: ____, ...look } = state;
   const file = await png(name, { ...look, size: PNG_SIZE });
   const link = make("a", { href: URL.createObjectURL(new Blob([file], { type: "image/png" })), download: `${name}.png` });
   link.click();
@@ -67,7 +56,7 @@ async function save() {
 }
 
 export function setUpStage() {
-  addReactions();
+  addActions();
   onChange(showStar);
   find("crowd").append(...crowd(strangers(CROWD_SIZE)));
   portrait.onclick = fromKeyboard(() => star().poke());

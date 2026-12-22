@@ -3,7 +3,7 @@ import { codeExamples, copyButton } from "../code";
 import { button, capitalized, find, make, option } from "../dom";
 import { literal, snippets } from "../snippets";
 import { change, keepAvatar, onChange, ownBody, state } from "../state";
-import { star } from "./stage";
+import { star, stopActing } from "./stage";
 
 /** Thirty-four of them side by side would be a lot of fidgeting. */
 const CALM = { still: true, hoverArea: "label", label: false } as const;
@@ -81,7 +81,7 @@ function setUpLook() {
     if (document.activeElement !== hex) hex.value = state.color ?? "";
   });
 
-  for (const name of ["background", "cursor", "interactive", "still"] as const) {
+  for (const name of ["background", "marks", "cursor", "interactive", "still"] as const) {
     const field = find<HTMLInputElement>(name);
     field.checked = state[name];
     field.onchange = () => change({ [name]: field.checked });
@@ -125,6 +125,7 @@ function setUpTry() {
   find("sign-in").onsubmit = (event) => {
     event.preventDefault();
     const isComplete = email.value !== "" && password.value !== "";
+    stopActing();
     if (isComplete) star().cheer();
     else star().wince();
     find("answer").textContent = isComplete ? "You're in!" : "Fill in both fields.";
@@ -134,11 +135,12 @@ function setUpTry() {
 function setUpCode() {
   const forEveryone = find<HTMLInputElement>("for-everyone");
   const refresh = codeExamples(find("playground-code"), "playground", (platform) => {
-    const { finish, color, background, cursor, interactive, still, advanced, name, body } = state;
+    const { finish, color, background, marks, cursor, interactive, still, advanced, name, body } = state;
     const look = {
       finish: finish === "soft" ? undefined : finish,
       color,
       background: background || undefined,
+      marks: marks || undefined,
       cursor: cursor || undefined,
       interactive: interactive || undefined,
       still: still || undefined,

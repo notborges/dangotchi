@@ -1,54 +1,45 @@
-import type { Dangotchi } from "dangotchi";
+import type { ActionName } from "../src/motion/actions";
+import { oneAtATime } from "./acting";
 import { find, make } from "./dom";
 import { keepAvatar, onChange, state } from "./state";
 
-interface Call {
-  code: string;
-  when: string;
-  react(avatar: Dangotchi, element: HTMLElement): void;
-  /** Only for the ones that last. */
-  stop?(avatar: Dangotchi): void;
+const whenTo: Record<ActionName, string> = {
+  poke: "When someone clicks it.",
+  cheer: "When something works.",
+  wince: "When something fails.",
+  greet: "When someone arrives.",
+  listening: "While someone writes or talks.",
+  thinking: "While it works on an answer.",
+  talking: "While its answer comes in.",
+  asking: "When it needs your answer.",
+  waiting: "While something loads.",
+  sleep: "When nobody is around.",
+};
+
+function callButton(code: string, when: string) {
+  const name = make("b", { textContent: code });
+  const element = make("button", { type: "button", ariaPressed: "false" }, name, make("span", { textContent: when }));
+  find("calls").append(element);
+  return { name, element };
 }
 
-const calls: Call[] = [
-  { code: "cheer()", when: "When something works.", react: (avatar) => avatar.cheer() },
-  { code: "wince()", when: "When something fails.", react: (avatar) => avatar.wince() },
-  { code: "poke()", when: "When someone clicks it.", react: (avatar) => avatar.poke() },
-  { code: "listening(true)", when: "When someone is writing or talking to it.", react: (avatar) => avatar.listening(true), stop: (avatar) => avatar.listening(false) },
-  { code: "thinking(true)", when: "While it works on an answer.", react: (avatar) => avatar.thinking(true), stop: (avatar) => avatar.thinking(false) },
-  { code: "talking(true)", when: "While its answer comes in.", react: (avatar) => avatar.talking(true), stop: (avatar) => avatar.talking(false) },
-  { code: "waiting(true)", when: "While something loads.", react: (avatar) => avatar.waiting(true), stop: (avatar) => avatar.waiting(false) },
-  { code: "sleep(true)", when: "When nobody is around.", react: (avatar) => avatar.sleep(true), stop: (avatar) => avatar.sleep(false) },
-  { code: "follow(element)", when: "To watch an element or someone typing.", react: (avatar, element) => avatar.follow(element), stop: (avatar) => avatar.follow(null) },
-  { code: "lookAway(element)", when: "To look away, like from a password.", react: (avatar, element) => avatar.lookAway(element), stop: (avatar) => avatar.lookAway(null) },
-];
-
 export function setUpReactions() {
-  const canvas = find<HTMLCanvasElement>("actor");
-  const slot = keepAvatar(canvas);
-  let stop = () => {};
+  const slot = keepAvatar(find<HTMLCanvasElement>("actor"));
+  const keepGoing = find<HTMLInputElement>("keep-calling");
+  const turns = oneAtATime(() => slot.avatar, keepGoing);
 
-  for (const { code, when, react, stop: end } of calls) {
-    const element = make("button", { type: "button" }, make("b", { textContent: code }), make("span", { textContent: when }));
-    if (end) element.ariaPressed = "false";
-    element.onclick = () => {
-      const wasOn = element.ariaPressed === "true";
-      stop();
-      if (wasOn) return;
-      react(slot.avatar, element);
-      if (!end) return;
-      element.ariaPressed = "true";
-      stop = () => {
-        end(slot.avatar);
-        element.ariaPressed = "false";
-        stop = () => {};
-      };
-    };
-    find("calls").append(element);
+  for (const [action, when] of Object.entries(whenTo) as [ActionName, string][]) {
+    const { name, element } = callButton(`${action}()`, when);
+    element.onclick = () => turns.act(element, action);
+    keepGoing.addEventListener("change", () => (name.textContent = `${action}(${keepGoing.checked || ""})`));
   }
+  const { element: follow } = callButton("follow(element)", "To watch someone typing.");
+  follow.onclick = () => turns.hold(follow, () => slot.avatar.follow(follow), () => slot.avatar.follow(null));
+  const { element: lookAway } = callButton("lookAway(element)", "To look away from a password.");
+  lookAway.onclick = () => turns.hold(lookAway, () => slot.avatar.lookAway(lookAway), () => slot.avatar.lookAway(null));
 
   onChange(() => {
-    const { name, finish, body, color, advanced } = state;
-    if (slot.show(name, { finish, body, color, advanced, label: false })) stop();
+    const { name, finish, body, color, marks, advanced } = state;
+    if (slot.show(name, { finish, body, color, marks, advanced, label: false })) turns.stop();
   });
 }

@@ -95,10 +95,11 @@ Only the name is needed.
 | `body` | from the name | Any of `bodyNames`. |
 | `color` | from the name | Any hex colour, like `#ff5500`. The shading, eyes and background follow it. |
 | `background` | `false` | Adds a matching background colour. |
+| `marks` | `false` | Shows a small sign for what it's doing, like a question mark when it asks. |
 | `cursor` | `false` | Reacts when the cursor comes near. |
 | `social` | `false` | Looks at other social avatars next to it now and then. |
 | `interactive` | `false` | Click to poke, drag to rotate. |
-| `still` | `false` | Holds still until someone hovers over it or you call a reaction. Good for long lists. |
+| `still` | `false` | Holds still until someone hovers over it or you call an action. Good for long lists. |
 | `hoverArea` | | An element around it that wakes a `still` one too, like `li` for the whole row. |
 | `label` | the name | The label for screen readers. Use `false` if the name is already next to it. |
 | `advanced` | | Fine-tuning, like `{ eyeSize: 1.1, energy: 0.8 }`. Try them all in the [playground](https://dangotchi.mosi.sh/#playground) and copy the result. |
@@ -118,24 +119,38 @@ setDefaults({ finish: "felt", advanced: rosy }); // every avatar
 dangotchi(canvas, "Pedro", { advanced: rosy }); // just this one
 ```
 
-`setDefaults` takes `finish`, `color`, `background`, `cursor`, `social`, `interactive`, `still`, `hoverArea` and `advanced`. Avatars already on the page update too, and an avatar's own options always win. To turn something off for one avatar, pass `false`, or write `background="false"` in HTML.
+`setDefaults` takes `finish`, `color`, `background`, `marks`, `cursor`, `social`, `interactive`, `still`, `hoverArea` and `advanced`. Avatars already on the page update too, and an avatar's own options always win. To turn something off for one avatar, pass `false`, or write `background="false"` in HTML.
 
 ## Reactions
 
-Call a reaction when something happens in your app. Every personality does it differently.
+Call an action when something happens in your app. Every personality does it differently.
+
+```js
+avatar.cheer(); // once
+avatar.thinking(true); // until you turn it off
+avatar.thinking(false);
+```
+
+All ten actions work both ways.
 
 | | | |
 | --- | --- | --- |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/poke.webp" width="96" alt="" /> | `poke()` | When someone clicks it. `interactive` does this for you. |
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/cheer.webp" width="96" alt="" /> | `cheer()` | When something works. |
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/wince.webp" width="96" alt="" /> | `wince()` | When something fails. |
-| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/poke.webp" width="96" alt="" /> | `poke()` | When someone clicks it. `interactive` does this for you. |
-| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/listening.webp" width="96" alt="" /> | `listening(true)` | When someone is writing or talking to it. |
-| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/thinking.webp" width="96" alt="" /> | `thinking(true)` | While it works on an answer. |
-| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/talking.webp" width="96" alt="" /> | `talking(true)` | While its answer comes in. |
-| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/waiting.webp" width="96" alt="" /> | `waiting(true)` | While something loads. It gets bored, and eventually falls asleep. |
-| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/sleep.webp" width="96" alt="" /> | `sleep(true)` | When nobody is around. Wakes up when you pass `false`. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/greet.webp" width="96" alt="" /> | `greet()` | When someone arrives. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/listening.webp" width="96" alt="" /> | `listening()` | While someone writes or talks. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/thinking.webp" width="96" alt="" /> | `thinking()` | While it works on an answer. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/talking.webp" width="96" alt="" /> | `talking()` | While its answer comes in. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/asking.webp" width="96" alt="" /> | `asking()` | When it needs your answer, like an approval. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/waiting.webp" width="96" alt="" /> | `waiting()` | While something loads. Left on, it gets bored and falls asleep. |
+| <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/sleep.webp" width="96" alt="" /> | `sleep()` | When nobody is around. Left on, it wakes up when you turn it off. |
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/follow.webp" width="96" alt="" /> | `follow(element)` | To watch an element or someone typing. |
 | <img src="https://raw.githubusercontent.com/notborges/dangotchi/main/docs/reactions/lookAway.webp" width="96" alt="" /> | `lookAway(element)` | To look away, like from a password. |
+
+Only one shows at a time. If several are on, it does the latest, then goes back to the one before.
+
+The pictures have `marks` on.
 
 Call them on what `dangotchi()` returns, on the `<dango-tchi>` element, or on a `ref` in React and Vue. `follow` and `lookAway` stop when you pass `null`. They never read what is typed.
 
@@ -157,7 +172,7 @@ bun run pictures  # redraws the pictures on this page, needs img2webp from libwe
 bun examples/react/index.html
 ```
 
-`src/bodies` makes the shapes, `src/character` turns a name into a character, `src/motion` moves it, `src/finishes` paints it and `src/render` draws it. `src/element`, `react`, `vue`, `png` and `server` are thin layers on top.
+`src/bodies` makes the shapes, `src/character` turns a name into a character, `src/motion` moves it, `src/finishes` paints it, `src/marks` makes the signs and `src/render` draws it. `src/element`, `react`, `vue`, `png` and `server` are thin layers on top.
 
 ## Credits
 

@@ -29,6 +29,7 @@ const nearestTurn = (value: number, to: number) => value + Math.round((to - valu
 
 function blend<T>(from: T, to: T, amount: number): T {
   if (typeof from === "number") return mix(from, to as number, amount) as T;
+  if (typeof from !== "object" || from === null || to === null) return to;
   if (Array.isArray(from)) return from.map((each, i) => blend(each, (to as unknown[])[i], amount)) as T;
   const entries = Object.entries(from as object).map(([key, value]) => {
     const target = (to as Record<string, unknown>)[key];

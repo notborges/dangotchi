@@ -13,6 +13,7 @@ export interface Portrait {
   character: Character;
   pose: Pose;
   finish?: FinishName;
+  marks?: boolean;
   settings?: Partial<Settings>;
 }
 
@@ -29,8 +30,8 @@ export class Canvas {
     return copy;
   }
 
-  portrait({ character, pose, finish = "soft", settings }: Portrait, left: number, top: number, size: number) {
-    const subject = { character, pose, finish, background: false, settings: { ...defaultSettings, ...settings } };
+  portrait({ character, pose, finish = "soft", marks = false, settings }: Portrait, left: number, top: number, size: number) {
+    const subject = { character, pose, finish, background: false, marks, settings: { ...defaultSettings, ...settings } };
     const drawn = renderPixels(subject, size);
     for (let y = Math.max(0, -top); y < Math.min(size, this.height - top); y++) {
       for (let x = Math.max(0, -left); x < Math.min(size, this.width - left); x++) {

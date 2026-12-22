@@ -2,6 +2,7 @@ import { character, finishNames, type BodyName } from "dangotchi";
 import { join } from "node:path";
 import { encodePng } from "../../src/png/encode";
 import { STROKE, wordmark } from "../../site/wordmark-shape";
+import type { ActionName } from "../../src/motion/actions";
 import { Canvas, saveAnimation } from "./canvas";
 import { FRAMES_PER_SECOND, perform, type Cue } from "./performance";
 
@@ -14,15 +15,20 @@ const cue = (at: number, action: Cue["do"]): Cue => ({ at, do: action });
 /** Follows typing from left to right. */
 const typing = Array.from({ length: 30 }, (_, i) => cue(0.5 + i * 0.1, (motion) => motion.follow({ x: -0.9 + i * 0.06, y: 0.75 })));
 
+const once = (action: ActionName) => [cue(0.4, (motion) => motion.do(action))];
+const between = (from: number, to: number, action: ActionName) => [cue(from, (motion) => motion.do(action, true)), cue(to, (motion) => motion.do(action, false))];
+
 const reactions: Record<string, { name: string; body: BodyName; seconds: number; cues: Cue[]; seed?: number }> = {
-  cheer: { name: "Kate", body: "bunny", seconds: 3, cues: [cue(0.4, (motion) => motion.cheer())] },
-  wince: { name: "Mia", body: "kite", seconds: 3.6, cues: [cue(0.4, (motion) => motion.wince())] },
-  poke: { name: "Finn", body: "bubble", seconds: 3, cues: [cue(0.4, (motion) => motion.poke())] },
-  listening: { name: "Ravi", body: "frog", seconds: 6, cues: [cue(0.3, (motion) => motion.do("listening", true)), cue(5.2, (motion) => motion.do("listening", false))] },
-  thinking: { name: "Tara", body: "cat", seconds: 6, cues: [cue(0.3, (motion) => motion.do("thinking", true)), cue(5.2, (motion) => motion.do("thinking", false))] },
-  talking: { name: "Popo", body: "robot", seconds: 5, cues: [cue(0.3, (motion) => motion.do("talking", true)), cue(4.2, (motion) => motion.do("talking", false))] },
-  waiting: { name: "Popo", body: "robot", seconds: 9, cues: [cue(0.2, (motion) => motion.waiting(true)), cue(7.6, (motion) => motion.waiting(false))] },
-  sleep: { name: "Ivan", body: "bear", seconds: 6, cues: [cue(0.3, (motion) => motion.sleep(true)), cue(4.4, (motion) => motion.sleep(false))] },
+  poke: { name: "Finn", body: "bubble", seconds: 3.4, cues: once("poke") },
+  cheer: { name: "Kate", body: "bunny", seconds: 3.4, cues: once("cheer") },
+  wince: { name: "Mia", body: "kite", seconds: 3.6, cues: once("wince") },
+  greet: { name: "Leo", body: "heart", seconds: 3.6, cues: once("greet") },
+  listening: { name: "Ravi", body: "frog", seconds: 6, cues: between(0.3, 5.2, "listening") },
+  thinking: { name: "Tara", body: "cat", seconds: 6, cues: between(0.3, 5.2, "thinking") },
+  talking: { name: "Popo", body: "robot", seconds: 5, cues: between(0.3, 4.2, "talking") },
+  asking: { name: "Theo", body: "star", seconds: 5, cues: between(0.3, 4.2, "asking") },
+  waiting: { name: "Popo", body: "robot", seconds: 9, cues: between(0.2, 7.6, "waiting") },
+  sleep: { name: "Ivan", body: "bear", seconds: 7.4, cues: between(0.3, 6, "sleep") },
   follow: { name: "Hana", body: "mochi", seconds: 4.6, cues: [...typing, cue(3.7, (motion) => motion.follow(null))], seed: 2 },
   lookAway: { name: "Lucy", body: "sprout", seconds: 4, cues: [cue(0.5, (motion) => motion.lookAway(true)), cue(2.7, (motion) => motion.lookAway(false))] },
 };
@@ -59,7 +65,7 @@ function drawReaction(reaction: string) {
   const poses = perform(name, body, seconds, cues, seed);
   return saveAnimation(join(docs, "reactions", `${reaction}.webp`), poses.length, (frame) => {
     const canvas = new Canvas(CELL, CELL);
-    canvas.portrait({ character: model, pose: poses[frame]! }, 0, 0, CELL);
+    canvas.portrait({ character: model, pose: poses[frame]!, marks: true }, 0, 0, CELL);
     return canvas;
   });
 }
@@ -99,7 +105,7 @@ function drawWordmark(theme: "light" | "dark") {
   const letters = drawLetters(scale, theme === "light" ? [27, 26, 31] : [243, 241, 246]);
   const { left, top, size } = placeOfO(scale);
   const seconds = 6;
-  const poses = perform("Hana", "ball", seconds, [cue(2.6, (motion) => motion.cheer())], 3);
+  const poses = perform("Hana", "ball", seconds, [cue(2.6, (motion) => motion.do("cheer"))], 3);
   return saveAnimation(join(docs, `wordmark-${theme}.webp`), seconds * FRAMES_PER_SECOND, (frame) => {
     const canvas = letters.copy();
     canvas.portrait({ character: character("Hana", "ball"), pose: poses[frame]!, settings: { shadow: 0 } }, left, top, size);

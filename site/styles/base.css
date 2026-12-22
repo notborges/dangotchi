@@ -67,7 +67,7 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .round { display: grid; flex: none; place-items: center; width: 44px; }
 .pill:hover, .round:hover, .dock button:hover { background: var(--lifted-more); }
 .pill:active, .round:active, .dock button:active { scale: 0.93; }
-.dock .playing, .dock .playing:hover, .strong, .strong:hover { background: var(--ink); color: var(--on-ink); }
+.dock [aria-pressed="true"], .dock [aria-pressed="true"]:hover, .strong, .strong:hover { background: var(--ink); color: var(--on-ink); }
 .wide { width: 100%; height: 52px; border-radius: 18px; }
 .panel .pill:not(.strong), .panel .round { background: var(--well); }
 .panel .pill:not(.strong):hover { background: var(--well-more); }
@@ -95,14 +95,13 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .name input::placeholder { color: inherit; opacity: 0.3; }
 .traits { margin-top: 10px; color: var(--soft-ink); font-size: 18px; text-align: center; }
 
-
 [role="switch"] { appearance: none; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: light-dark(oklch(from var(--body) 0.62 min(c, 0.03) h), oklch(from var(--body) 0.45 min(c, 0.03) h)); cursor: pointer; transition: background 0.2s; }
 [role="switch"]::before { content: ""; display: block; width: 24px; height: 24px; border-radius: 12px; background: #fff; transition: translate 0.45s var(--spring), width 0.2s; }
 [role="switch"]:active::before { width: 28px; }
 [role="switch"]:checked { background: var(--ink); }
 [role="switch"]:checked::before { background: var(--on-ink); translate: 20px; }
 [role="switch"]:checked:active::before { translate: 16px; }
-
+.keep { display: inline-flex; align-items: center; gap: 12px; font-weight: 600; cursor: pointer; }
 
 .chips { flex-wrap: wrap; gap: 6px; }
 .chips label { position: relative; padding: 8px 16px; border-radius: 18px; background: var(--well); font-weight: 600; }
