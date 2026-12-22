@@ -1,13 +1,18 @@
 import type { EyeShape } from "./eyes";
 
-const ROWS = 6;
+const ROWS = 12;
 const COLUMNS = 48;
 export const EYE_VERTICES = ROWS * COLUMNS;
+/** Closer together at the top and bottom, where the skin under a tall eye curves away the most. */
+const rowPositions = Array.from({ length: ROWS }, (_, row) => (1 - Math.cos((row / (ROWS - 1)) * Math.PI)) / 2);
 
 export interface PlacedEye {
   shape: EyeShape;
+  /** What it looks like without blinking or frowning, which decides where there is room for it. */
+  open: EyeShape;
   x: number;
   y: number;
+  scale: number;
 }
 
 /** Triangles for both eyes, whose vertices follow one another. */
@@ -22,16 +27,15 @@ export const eyeTriangles = [0, 1].flatMap((eye) =>
 const rims = new WeakMap<EyeShape, { above: Float64Array; below: Float64Array }>();
 
 /** Writes a grid of x, y pairs covering the eye, fine enough to lie along a curved skin. */
-export function writeEyeVertices({ shape, x, y }: PlacedEye, out: Float32Array, offset: number) {
+export function writeEyeVertices({ shape, x, y, scale }: PlacedEye, out: Float32Array, offset: number) {
   const rim = rims.get(shape) ?? { above: traceRim(shape, -1), below: traceRim(shape, 1) };
   rims.set(shape, rim);
   const { above, below } = rim;
   let o = offset;
-  for (let row = 0; row < ROWS; row++) {
-    const t = row / (ROWS - 1);
+  for (const t of rowPositions) {
     for (let i = 0; i < COLUMNS * 2; i += 2) {
-      out[o++] = x + above[i]! + (below[i]! - above[i]!) * t;
-      out[o++] = y + above[i + 1]! + (below[i + 1]! - above[i + 1]!) * t;
+      out[o++] = x + (above[i]! + (below[i]! - above[i]!) * t) * scale;
+      out[o++] = y + (above[i + 1]! + (below[i + 1]! - above[i + 1]!) * t) * scale;
     }
   }
 }

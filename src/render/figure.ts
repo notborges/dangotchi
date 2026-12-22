@@ -11,6 +11,7 @@ import { clamp } from "../math";
 import type { Pose } from "../motion/pose";
 import type { Settings } from "../settings";
 import type { PlacedEye } from "./eye-mesh";
+import { keptOnBody } from "./eye-room";
 import { eyeShape, type EyeShape, type Expression } from "./eyes";
 import { fitted, reachOf } from "./fit";
 import { OUTLINE_GROWTH } from "./layers";
@@ -76,9 +77,9 @@ export function figureOf({ character, finish, pose, settings }: Subject, pixels:
   const rotation = rotationOf(pose.yaw, pose.pitch, (pose.tilt * Math.PI) / 180);
   const reach = reachOf(solid, rotation, settings.puffiness);
   const lightAngle = (settings.lightAngle * Math.PI) / 180;
-  const eyes = placeEyes(character, pose, settings, layout, face === "low");
+  const eyeLevel = layout.eyes.y + settings.eyeLevel + (face === "low" ? 7 : 0);
+  const eyes = placeEyes(character, pose, settings, layout, eyeLevel, face === "low");
   const [eyeWidth, eyeHeight] = [temperaments[character.temperament].eyes.width, temperaments[character.temperament].eyes.height];
-  const eyeRange = Math.min(1, 1 / Math.max(0.8, settings.eyeSize)) * settings.gazeRange * layout.eyes.range;
 
   const paints = paintsFor(character.color, character.backgroundColor, settings);
 
@@ -102,7 +103,7 @@ export function figureOf({ character, finish, pose, settings }: Subject, pixels:
     eyeShadow: unit(oklchRgb(tone.l * 0.5, tone.c * 0.8, tone.h)),
     face: {
       x: layout.eyes.x - 100,
-      y: FLOOR - (eyes[0].y - pose.lookY * 6 * eyeRange),
+      y: FLOOR - eyeLevel,
       eyeDistance: (eyes[1].x - eyes[0].x) / 2,
     },
     hasPatch,
@@ -144,13 +145,13 @@ export function rotationOf(yaw: number, pitch: number, tilt: number) {
   ];
 }
 
-function placeEyes(character: Character, pose: Pose, settings: Settings, layout: Layout, isLow: boolean): Figure["eyes"] {
-  const eyeLevel = settings.eyeLevel + (isLow ? 7 : 0);
+function placeEyes(character: Character, pose: Pose, settings: Settings, layout: Layout, eyeLevel: number, isLow: boolean): Figure["eyes"] {
   const eyeSpacing = settings.eyeSpacing * (isLow ? 1.2 : 1);
   const eyeSize = settings.eyeSize * (isLow ? 0.88 : 1);
   const { width, height } = temperaments[character.temperament].eyes;
-  const { x, y, spacing, exactGap, range } = layout.eyes;
-  const gap = Math.max(exactGap ?? character.eyeGap * spacing, width * eyeSize * pose.eyeScale * 1.42) * (1 + pose.joy * 0.12) * eyeSpacing;
+  const { x, spacing, exactGap, range } = layout.eyes;
+  const gapAt = (scale: number) =>
+    Math.max(exactGap ?? character.eyeGap * spacing, width * eyeSize * pose.eyeScale * scale * 1.42) * (1 + pose.joy * 0.12) * eyeSpacing;
   const reach = Math.min(1, 1 / Math.max(0.8, eyeSize)) * settings.gazeRange * range;
   const eye = (side: 1 | -1): PlacedEye => {
     const scale = eyeSize * pose.eyeScale * (1 + side * pose.uneven);
@@ -160,19 +161,28 @@ function placeEyes(character: Character, pose: Pose, settings: Settings, layout:
       joy: pose.joy,
       shut: pose.shut,
     };
+    const [w, h] = [(width + 2) * scale, (height + 2) * scale * settings.eyeHeight];
     return {
-      shape: cachedEyeShape(character, side, (width + 2) * scale, (height + 2) * scale * settings.eyeHeight, expression),
-      x: x + (side * gap) / 2 + pose.lookX * 7 * reach,
-      y: y + eyeLevel + pose.lookY * 6 * reach,
+      shape: cachedEyeShape(character, "shape", side, w, h, expression),
+      open: cachedEyeShape(character, "open", side, w, h, { lid: 0, slope: 0, joy: pose.joy, shut: 0 }),
+      x: x + pose.lookX * 7 * reach,
+      y: eyeLevel + pose.lookY * 6 * reach,
+      scale: 1,
     };
   };
-  return [eye(-1), eye(1)];
+  const [left, right] = [eye(-1), eye(1)];
+  const eyesAt = (scale: number): Figure["eyes"] => [
+    { ...left, x: left.x - gapAt(scale) / 2, scale },
+    { ...right, x: right.x + gapAt(scale) / 2, scale },
+  ];
+  return keptOnBody(eyesAt, layout.shape);
 }
 
-const lastEyes = new WeakMap<Character, Map<number, { key: string; shape: EyeShape }>>();
+const lastEyes = new WeakMap<Character, Map<string, { key: string; shape: EyeShape }>>();
 
 /** An eye mostly just gets carried around, so its shape is kept until it visibly changes. */
-function cachedEyeShape(character: Character, side: 1 | -1, width: number, height: number, expression: Expression): EyeShape {
+function cachedEyeShape(character: Character, use: "shape" | "open", side: 1 | -1, width: number, height: number, expression: Expression): EyeShape {
+  const slot = `${use}${side}`;
   const round = (v: number, steps: number) => Math.round(v * steps) / steps;
   const w = round(width, 20);
   const h = round(height, 20);
@@ -181,10 +191,10 @@ function cachedEyeShape(character: Character, side: 1 | -1, width: number, heigh
   const key = [w, h, ...Object.values(rounded)].join("/");
   const eyes = lastEyes.get(character) ?? new Map();
   lastEyes.set(character, eyes);
-  const last = eyes.get(side);
+  const last = eyes.get(slot);
   if (last?.key === key) return last.shape;
   const shape = eyeShape(w, h, side, rounded);
-  eyes.set(side, { key, shape });
+  eyes.set(slot, { key, shape });
   return shape;
 }
 

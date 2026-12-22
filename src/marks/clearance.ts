@@ -19,11 +19,11 @@ interface Eye {
 export function eyesOf(figure: Figure): Eye[] {
   const place = placer(figure, FRAME);
   const out = new Float64Array(PLACED.size);
-  return figure.eyes.map(({ x, y, shape }) => {
+  return figure.eyes.map(({ x, y, shape, scale }) => {
     const { point, normal } = skinUnder(figure.solid.field, x, y);
     place(point, normal, 0, out, 0);
-    const radius = Math.max(...shape.x) + shape.pen;
-    const half = Math.max(0, Math.max(...shape.bottom, -Math.min(...shape.top)) + shape.pen - radius);
+    const radius = (Math.max(...shape.x) + shape.pen) * scale;
+    const half = Math.max(0, (Math.max(...shape.bottom, -Math.min(...shape.top)) + shape.pen) * scale - radius);
     const middle = out[PLACED.screenY]!;
     return { x: out[PLACED.screenX]!, top: middle - half, bottom: middle + half, radius, visible: smoothstep(0, 0.3, out[PLACED.normal + 2]!) };
   });
