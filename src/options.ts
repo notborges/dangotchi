@@ -19,13 +19,21 @@ export interface Defaults extends Omit<LookOptions, "body"> {
   social?: boolean;
   /** Clicking pokes it and dragging turns it around. */
   interactive?: boolean;
+  /** Holds still until someone hovers over it or it has something to react to. */
+  still?: boolean;
 }
 
 let defaults: Defaults = {};
+let onDefaultsChange = () => {};
+
+export function whenDefaultsChange(listener: () => void) {
+  onDefaultsChange = listener;
+}
 
 /** What every avatar uses unless it says otherwise, the ones already on the page included. Replaces the defaults set before. */
 export function setDefaults(options: Defaults) {
   defaults = options;
+  onDefaultsChange();
 }
 
 export const resolve = (options: Defaults) => ({
@@ -34,5 +42,6 @@ export const resolve = (options: Defaults) => ({
   cursor: options.cursor ?? defaults.cursor ?? false,
   social: options.social ?? defaults.social ?? false,
   interactive: options.interactive ?? defaults.interactive ?? false,
+  still: options.still ?? defaults.still ?? false,
   settings: { ...defaultSettings, ...defaults.advanced, ...options.advanced } satisfies Settings,
 });

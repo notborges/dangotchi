@@ -15,7 +15,7 @@ import { Spring } from "./spring";
 const FULL_TURN = Math.PI * 2;
 const GRAVITY = 1500;
 const SUBSTEPS = 4;
-const LONGEST_STEP = 0.05;
+export const LONGEST_STEP = 0.05;
 const YAW_FROM_GAZE = 0.56;
 const PITCH_FROM_GAZE = 0.42;
 const MOST_UNEVEN = 0.1;
@@ -56,6 +56,13 @@ export class Motion {
 
   get slowness() {
     return this.temperament.pace < 0.75 ? 0.55 : 1;
+  }
+  /** Whether something other than its own whims keeps it going. */
+  get isBusy() {
+    return this.isReacting || this.isHeld || this.pokedJump !== null || this.attention.isBusy;
+  }
+  private get isReacting() {
+    return ["poked", "cheer", "wince", "wake"].includes(this.activity);
   }
   get isHeld() {
     return this.hand !== null;
@@ -164,7 +171,7 @@ export class Motion {
   private wishFor(dt: number, cursor: Cursor | null): Wish {
     this.advanceActivity(dt);
     const wish = this.activity === "idle" ? {} : this.perform(this.activity);
-    const isReacting = ["poked", "cheer", "wince", "wake"].includes(this.activity);
+    const { isReacting } = this;
     const isCursorClose = (cursor?.closeness ?? 0) > 0.8;
     const { attention } = this;
     attention.pass(dt);

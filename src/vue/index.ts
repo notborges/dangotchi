@@ -18,6 +18,7 @@ export const Dangotchi = defineComponent({
     cursor: { type: Boolean, default: undefined },
     social: { type: Boolean, default: undefined },
     interactive: { type: Boolean, default: undefined },
+    still: { type: Boolean, default: undefined },
     label: { type: [String, Boolean] as PropType<string | false>, default: undefined },
     advanced: Object as PropType<Advanced>,
   },
@@ -25,8 +26,8 @@ export const Dangotchi = defineComponent({
     const canvas = shallowRef<HTMLCanvasElement>();
     let avatar: Avatar | null = null;
     const options = () => {
-      const { finish, background, cursor, social, interactive, label, advanced } = props;
-      return { finish, background, cursor, social, interactive, label, advanced };
+      const { finish, background, cursor, social, interactive, still, label, advanced } = props;
+      return { finish, background, cursor, social, interactive, still, label, advanced };
     };
     const create = () => {
       avatar?.remove();

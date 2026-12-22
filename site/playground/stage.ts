@@ -42,7 +42,7 @@ function addReactions() {
 }
 
 async function save() {
-  const { name, cursor: _, interactive: __, ...look } = state;
+  const { name, cursor: _, interactive: __, still: ___, ...look } = state;
   const file = await png(name, { ...look, size: PNG_SIZE });
   const link = make("a", { href: URL.createObjectURL(new Blob([file], { type: "image/png" })), download: `${name}.png` });
   link.click();

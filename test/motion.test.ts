@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { bodyNames, character, defaultSettings, temperaments, type TemperamentName } from "dangotchi";
 import { Motion } from "../src/motion/motion";
-import type { Pose } from "../src/motion/pose";
+import { restingPose, type Pose } from "../src/motion/pose";
+import { Settling } from "../src/motion/settling";
 
 const FRAME = 1 / 60;
 const SETTLING_SECONDS = 12;
@@ -49,6 +50,29 @@ test("whatever happens to it, it stays in one piece and settles down again", () 
         isStanding ||= Math.abs(pose.stretch - 1) < 0.05 && Math.abs(Math.sin(pose.yaw / 2)) < 0.35;
       });
       expect({ body, temperament, hasOpenEyes, isStanding }).toEqual({ body, temperament, hasOpenEyes: true, isStanding: true });
+    }
+  }
+}, 30_000);
+
+test("a still one always comes to rest again after a reaction, without a jump", () => {
+  for (const body of bodyNames) {
+    for (const temperament of Object.keys(temperaments) as TemperamentName[]) {
+      const someone = { ...character("Pedro", body), temperament };
+      const motion = new Motion(someone);
+      const settling = new Settling(restingPose(someone), 0);
+      motion.cheer();
+      let last = restingPose(someone);
+      let seconds = 0;
+      do {
+        const live = motion.step(FRAME, defaultSettings);
+        const pose = settling.between(live, motion.isBusy, FRAME);
+        const turned = Math.abs(Math.sin((pose.yaw - last.yaw) / 2));
+        if (!isSane(pose) || turned > 0.35) throw new Error(`${temperament} ${body} turned ${turned}: ${JSON.stringify(pose)}`);
+        last = pose;
+        seconds += FRAME;
+      } while (!settling.isDone && seconds < SETTLING_SECONDS);
+      expect({ body, temperament, isDone: settling.isDone }).toEqual({ body, temperament, isDone: true });
+      expect(last).toEqual(restingPose(someone));
     }
   }
 }, 30_000);

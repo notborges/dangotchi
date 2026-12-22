@@ -16,7 +16,7 @@ const isOn = (value: string | null) => (value === null ? undefined : value !== "
 const oneOf = <T extends string>(options: readonly T[], value: string | null) => options.find((option) => option === value);
 
 export class DangotchiElement extends Base implements Reactions {
-  static readonly observedAttributes = ["name", "body", "size", "finish", "background", "cursor", "social", "interactive", "label"];
+  static readonly observedAttributes = ["name", "body", "size", "finish", "background", "cursor", "social", "interactive", "still", "label"];
   private avatar: Dangotchi | null = null;
   private advancedSettings: DangotchiOptions["advanced"];
 
@@ -73,6 +73,7 @@ export class DangotchiElement extends Base implements Reactions {
       cursor: isOn(this.getAttribute("cursor")),
       social: isOn(this.getAttribute("social")),
       interactive: isOn(this.getAttribute("interactive")),
+      still: isOn(this.getAttribute("still")),
       label: label === "" ? false : (label ?? undefined),
       advanced: this.advancedSettings,
     };

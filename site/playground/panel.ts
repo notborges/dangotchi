@@ -61,7 +61,7 @@ function setUpLook() {
   find("own-body").onclick = () => change({ body: undefined });
   onChange(() => (find("own-body").hidden = state.body === undefined));
 
-  for (const name of ["background", "cursor", "interactive"] as const) {
+  for (const name of ["background", "cursor", "interactive", "still"] as const) {
     const field = find<HTMLInputElement>(name);
     field.checked = state[name];
     field.onchange = () => change({ [name]: field.checked });
@@ -114,12 +114,13 @@ function setUpTry() {
 function setUpCode() {
   const forEveryone = find<HTMLInputElement>("for-everyone");
   const refresh = codeExamples(find("playground-code"), "playground", (platform) => {
-    const { finish, background, cursor, interactive, advanced, name, body } = state;
+    const { finish, background, cursor, interactive, still, advanced, name, body } = state;
     const look = {
       finish: finish === "soft" ? undefined : finish,
       background: background || undefined,
       cursor: cursor || undefined,
       interactive: interactive || undefined,
+      still: still || undefined,
       advanced: Object.keys(advanced).length > 0 ? advanced : undefined,
     };
     return forEveryone.checked ? snippets[platform]({ name, body }, look) : snippets[platform]({ name, body, ...look });

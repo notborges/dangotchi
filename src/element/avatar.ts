@@ -1,9 +1,11 @@
 import { character as characterFor, type Character } from "../character/character";
 import { Motion } from "../motion/motion";
+import { restingPose } from "../motion/pose";
+import { Settling } from "../motion/settling";
 import { resolve, type Defaults, type LookOptions } from "../options";
-import { letTouch } from "./handling";
+import { letTouch, watchHover } from "./handling";
 import { setLabel } from "./label";
-import { join, leave, type Member } from "./loop";
+import { hover, join, leave, rouse, type Member } from "./loop";
 
 export interface DangotchiOptions extends LookOptions, Defaults {
   /** What screen readers say: the name by default, or false where the name is already written next to it. */
@@ -40,36 +42,42 @@ export function dangotchi(canvas: HTMLCanvasElement, name: string, options: Dang
     context: canvas.getContext("2d")!,
     character,
     motion,
+    settling: new Settling(restingPose(character), resolve(options).still ? 0 : 1),
     options,
     following: null,
     avoiding: null,
     isVisible: true,
     isInteractive: false,
+    isHovered: false,
     drawnAt: 0,
     stillKey: "",
   };
   const label = () => setLabel(canvas, member.options.label ?? name);
   label();
-  letTouch(canvas, motion, () => resolve(member.options).interactive);
+  const isInteractive = () => resolve(member.options).interactive;
+  letTouch(canvas, motion, isInteractive, () => rouse(member));
+  watchHover(canvas, isInteractive, (at) => hover(member, at));
   join(member);
+
+  const react = (change: () => void) => {
+    change();
+    rouse(member);
+  };
 
   return {
     character,
     update(changes) {
       member.options = { ...member.options, ...changes };
       label();
+      rouse(member);
     },
     remove: () => leave(member),
-    cheer: () => motion.cheer(),
-    wince: () => motion.wince(),
-    poke: () => motion.poke(),
-    waiting: (on) => motion.waiting(on),
-    sleep: (on) => motion.sleep(on),
-    follow: (element) => {
-      member.following = element;
-    },
-    lookAway: (element) => {
-      member.avoiding = element;
-    },
+    cheer: () => react(() => motion.cheer()),
+    wince: () => react(() => motion.wince()),
+    poke: () => react(() => motion.poke()),
+    waiting: (on) => react(() => motion.waiting(on)),
+    sleep: (on) => react(() => motion.sleep(on)),
+    follow: (element) => react(() => (member.following = element)),
+    lookAway: (element) => react(() => (member.avoiding = element)),
   };
 }

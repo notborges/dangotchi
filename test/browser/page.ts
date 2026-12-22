@@ -156,6 +156,28 @@ const suite = {
     return dark;
   },
 
+  /** A few still ones. Returns where the first one is, once they are drawn. */
+  async showStill() {
+    host.innerHTML = '<dango-tchi name="Pedro" size="96" still></dango-tchi><dango-tchi name="Kate" size="96" still></dango-tchi>';
+    const canvases = [...host.children].map((each) => each.shadowRoot!.querySelector("canvas")!);
+    const differences = [];
+    for (const [i, name] of ["Pedro", "Kate"].entries()) differences.push(await settledDifference(() => canvases[i], { name }));
+    const { left, top } = canvases[0]!.getBoundingClientRect();
+    return { difference: Math.max(...differences), x: left + 48, y: top + 48 };
+  },
+  cheerStill: () => (host.firstElementChild as HTMLElement & Reactions).cheer(),
+  /** How many different pictures each one shows in a while, and how far the last one is from the PNG. */
+  async watchStill(milliseconds: number) {
+    const canvases = [...host.children].map((each) => each.shadowRoot!.querySelector("canvas")!);
+    const seen = canvases.map(() => new Set<string>());
+    const end = performance.now() + milliseconds;
+    while (performance.now() < end) {
+      await frame();
+      canvases.forEach((canvas, i) => seen[i]!.add(canvas.toDataURL()));
+    }
+    return { moves: seen.map(({ size }) => size), difference: differenceFromPng(canvases[0]!, { name: "Pedro" }) };
+  },
+
   /** How many different pictures it shows in half a second. */
   async countMoves() {
     const mounted = mounts.element({ name: "Pedro", size: 64 });

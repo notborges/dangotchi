@@ -81,6 +81,30 @@ describe.skipIf(!existsSync(chromePath))("in a browser", () => {
     expect(await eyesAfterDragging()).toBeGreaterThan(50);
   }, 15_000);
 
+  test("a still one only moves while someone hovers over it or it reacts", async () => {
+    await using view = await open({ motion: "no-preference" });
+    const watch = (milliseconds: number) => view.evaluate<{ moves: number[]; difference: number }>(`suite.watchStill(${milliseconds})`);
+    const pointAt = (x: number, y: number) => view.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    const { difference, x, y } = await view.evaluate<{ difference: number; x: number; y: number }>("suite.showStill()");
+    expect(difference).toBeLessThan(0.01);
+    expect((await watch(500)).moves).toEqual([1, 1]);
+
+    for (const [start, stop] of [
+      [() => pointAt(x, y), () => pointAt(390, 390)],
+      [() => view.evaluate("suite.cheerStill()"), () => Bun.sleep(0)],
+    ] as const) {
+      await start();
+      const { moves } = await watch(500);
+      expect(moves[0]).toBeGreaterThan(5);
+      expect(moves[1]).toBe(1);
+      await stop();
+      await Bun.sleep(5000);
+      const after = await watch(500);
+      expect(after.moves).toEqual([1, 1]);
+      expect(after.difference).toBeLessThan(0.01);
+    }
+  }, 25_000);
+
   test("it is square at the width a new canvas has", async () => {
     await using view = await open({ motion: "reduce" });
     expect(await view.evaluate<number[]>("suite.heightAt300()")).toEqual([300, 300]);

@@ -6,7 +6,7 @@ const CLICK_DISTANCE = 5;
 const BODY_RADIUS = 0.35;
 
 /** Lets someone poke it with a click and turn it by dragging. When they let go, it swings back to the front. */
-export function letTouch(canvas: HTMLCanvasElement, motion: Motion, isAllowed: () => boolean) {
+export function letTouch(canvas: HTMLCanvasElement, motion: Motion, isAllowed: () => boolean, onPoke: () => void) {
   let drag: { id: number; x: number; y: number; hasMoved: boolean } | null = null;
 
   canvas.addEventListener("pointerdown", ({ pointerId, clientX, clientY, button }) => {
@@ -37,10 +37,20 @@ export function letTouch(canvas: HTMLCanvasElement, motion: Motion, isAllowed: (
     drag = null;
   };
   canvas.addEventListener("click", () => {
-    if (isAllowed()) motion.poke();
+    if (!isAllowed()) return;
+    motion.poke();
+    onPoke();
   });
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
+}
+
+/** A finger that is only scrolling past doesn't count. */
+export function watchHover(canvas: HTMLCanvasElement, isInteractive: () => boolean, onHover: (at: { x: number; y: number } | null) => void) {
+  canvas.addEventListener("pointerenter", ({ pointerType, clientX, clientY }) => {
+    if (pointerType !== "touch" || isInteractive()) onHover({ x: clientX, y: clientY });
+  });
+  canvas.addEventListener("pointerleave", () => onHover(null));
 }
 
 const ignore = (event: Event) => {

@@ -97,6 +97,7 @@ Only the name is needed.
 | `cursor` | `false` | Reacts when the cursor comes near. |
 | `social` | `false` | Looks at other social avatars next to it now and then. |
 | `interactive` | `false` | Click to poke, drag to rotate. |
+| `still` | `false` | Holds still until someone hovers over it or you call a reaction. Good for long lists. |
 | `label` | the name | The label for screen readers. Use `false` if the name is already next to it. |
 | `advanced` | | Fine-tuning, like `{ eyeSize: 1.1, energy: 0.8 }`. Try them all in the [playground](https://dangotchi.mosi.sh/#playground) and copy the result. |
 
@@ -115,7 +116,7 @@ setDefaults({ finish: "felt", advanced: rosy }); // every avatar
 dangotchi(canvas, "Pedro", { advanced: rosy }); // just this one
 ```
 
-`setDefaults` takes `finish`, `background`, `cursor`, `social`, `interactive` and `advanced`. Avatars already on the page update too, and an avatar's own options always win. To turn something off for one avatar, pass `false`, or write `background="false"` in HTML.
+`setDefaults` takes `finish`, `background`, `cursor`, `social`, `interactive`, `still` and `advanced`. Avatars already on the page update too, and an avatar's own options always win. To turn something off for one avatar, pass `false`, or write `background="false"` in HTML.
 
 ## Reactions
 
@@ -136,7 +137,7 @@ Call them on what `dangotchi()` returns, on the `<dango-tchi>` element, or on a 
 ## How it works
 
 - The name decides the body, the colour and the personality. There are 24 bodies and eight personalities.
-- Every avatar on the page is drawn on one shared WebGL canvas. The ones off screen aren't drawn.
+- Every avatar on the page is drawn on one shared WebGL canvas. The ones off screen aren't drawn, and `still` ones are drawn once.
 - Without WebGL, avatars fall back to pictures that still move a little.
 - With reduced motion on, they hold still.
 
