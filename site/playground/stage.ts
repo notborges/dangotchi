@@ -15,32 +15,46 @@ export const star = (): Dangotchi => onStage.avatar;
 function showStar() {
   const { name, ...look } = state;
   if (!onStage.show(name, look)) return;
-  for (const each of find("reactions").querySelectorAll("[aria-pressed]")) each.ariaPressed = "false";
+  stopReacting();
   portrait.classList.remove("arriving");
   void portrait.offsetWidth;
   portrait.classList.add("arriving");
   if (document.activeElement === nameField) star().follow(nameField);
 }
 
+let stopReacting = () => {};
+
+/** One at a time. The ones that last until they are told to stop only get a few seconds here. */
 function addReactions() {
-  const lasting = (label: string, react: (on: boolean) => void) => {
-    const element = button(label, () => {
-      const on = element.ariaPressed !== "true";
-      element.ariaPressed = String(on);
-      react(on);
+  const once = (label: string, react: () => void) =>
+    button(label, () => {
+      stopReacting();
+      react();
     });
-    element.ariaPressed = "false";
+  const lasting = (label: string, seconds: number, react: (avatar: Dangotchi, on: boolean) => void) => {
+    const element = once(label, () => {
+      const avatar = star();
+      react(avatar, true);
+      element.classList.add("playing");
+      const timer = setTimeout(() => stopReacting(), seconds * 1000);
+      stopReacting = () => {
+        clearTimeout(timer);
+        react(avatar, false);
+        element.classList.remove("playing");
+        stopReacting = () => {};
+      };
+    });
     return element;
   };
   find("reactions").append(
-    button("Poke", () => star().poke()),
-    button("Cheer", () => star().cheer()),
-    button("Wince", () => star().wince()),
-    lasting("Listening", (on) => star().listening(on)),
-    lasting("Thinking", (on) => star().thinking(on)),
-    lasting("Talking", (on) => star().talking(on)),
-    lasting("Waiting", (on) => star().waiting(on)),
-    lasting("Sleep", (on) => star().sleep(on)),
+    once("Poke", () => star().poke()),
+    once("Cheer", () => star().cheer()),
+    once("Wince", () => star().wince()),
+    lasting("Listen", 6, (avatar, on) => avatar.listening(on)),
+    lasting("Think", 6, (avatar, on) => avatar.thinking(on)),
+    lasting("Talk", 5, (avatar, on) => avatar.talking(on)),
+    lasting("Wait", 10, (avatar, on) => avatar.waiting(on)),
+    lasting("Sleep", 6, (avatar, on) => avatar.sleep(on)),
   );
 }
 

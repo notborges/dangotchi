@@ -67,7 +67,7 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .round { display: grid; flex: none; place-items: center; width: 44px; }
 .pill:hover, .round:hover, .dock button:hover { background: var(--lifted-more); }
 .pill:active, .round:active, .dock button:active { scale: 0.93; }
-.dock [aria-pressed="true"], .dock [aria-pressed="true"]:hover, .strong, .strong:hover { background: var(--ink); color: var(--on-ink); }
+.dock .playing, .dock .playing:hover, .strong, .strong:hover { background: var(--ink); color: var(--on-ink); }
 .wide { width: 100%; height: 52px; border-radius: 18px; }
 .panel .pill:not(.strong), .panel .round { background: var(--well); }
 .panel .pill:not(.strong):hover { background: var(--well-more); }
