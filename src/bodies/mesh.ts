@@ -1,6 +1,6 @@
 import { sampleField } from "./field";
-import { FLOOR, FRAME } from "./layout";
-import { wave, type Hem } from "./hem";
+import { FLOOR, FRAME, type Layout } from "./layout";
+import { wave } from "./hem";
 import type { Slices } from "./slices";
 
 export const VERTEX_SIZE = 6;
@@ -19,7 +19,7 @@ export interface Mesh extends Form {
 }
 
 /** Surface nets: one vertex in every cube the skin crosses, moved onto the true skin. */
-export function* meshOf(field: Float32Array, cubeSize: number, hem: Hem | null): Slices<Mesh> {
+export function* meshOf(field: Float32Array, cubeSize: number, { hem, loose }: Pick<Layout, "hem" | "loose">): Slices<Mesh> {
   const n = Math.ceil(FRAME / cubeSize) + 1;
   const probe = new Float64Array(3);
   let thickest = 0;
@@ -129,7 +129,7 @@ export function* meshOf(field: Float32Array, cubeSize: number, hem: Hem | null):
     vertices: skin,
     triangles: new Uint16Array(triangles),
     middle: (lowest + highest) / 2,
-    extremes: extremesOf(skin),
+    extremes: joined(extremesOf(skin), ...(loose && loose.length > 0 ? [-1, 1].map((side) => extremesOf(earOf(skin, loose.base, side))) : [])),
   };
 }
 
@@ -149,6 +149,25 @@ function skinRange(heights: Float32Array, n: number, cubeSize: number) {
     }
   }
   return { nearest, furthest };
+}
+
+/** An ear swings by itself, so any side of it can end up furthest out, also the one facing the other ear. */
+function earOf(vertices: Float32Array, base: number, side: number) {
+  const found: number[] = [];
+  for (let v = 0; v < vertices.length; v += VERTEX_SIZE) {
+    if (vertices[v + 1]! > base && vertices[v]! * side >= 0) found.push(...vertices.subarray(v, v + VERTEX_SIZE));
+  }
+  return new Float32Array(found);
+}
+
+function joined(...lists: Float32Array[]) {
+  const all = new Float32Array(lists.reduce((sum, { length }) => sum + length, 0));
+  let at = 0;
+  for (const list of lists) {
+    all.set(list, at);
+    at += list.length;
+  }
+  return all;
 }
 
 function extremesOf(vertices: Float32Array) {

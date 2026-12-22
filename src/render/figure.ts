@@ -12,6 +12,7 @@ import type { Pose } from "../motion/pose";
 import type { Settings } from "../settings";
 import type { PlacedEye } from "./eye-mesh";
 import { eyeShape, type EyeShape, type Expression } from "./eyes";
+import { fitted, reachOf } from "./fit";
 import { OUTLINE_GROWTH } from "./layers";
 
 export interface Subject {
@@ -73,6 +74,7 @@ export function figureOf({ character, finish, pose, settings }: Subject, pixels:
   const markings = face === "markings" ? (bodies[character.body].markings ?? null) : null;
   const hasDarkMarkings = (markings === "panda" || markings === "tips") && tone.l > 0.58;
   const rotation = rotationOf(pose.yaw, pose.pitch, (pose.tilt * Math.PI) / 180);
+  const reach = reachOf(solid, rotation, settings.puffiness);
   const lightAngle = (settings.lightAngle * Math.PI) / 180;
   const eyes = placeEyes(character, pose, settings, layout, face === "low");
   const [eyeWidth, eyeHeight] = [temperaments[character.temperament].eyes.width, temperaments[character.temperament].eyes.height];
@@ -80,7 +82,7 @@ export function figureOf({ character, finish, pose, settings }: Subject, pixels:
 
   const paints = paintsFor(character.color, character.backgroundColor, settings);
 
-  return {
+  const figure: Figure = {
     solid,
     finish,
     paints,
@@ -89,7 +91,7 @@ export function figureOf({ character, finish, pose, settings }: Subject, pixels:
     opacity: 1,
     density: 0,
     rotation,
-    restHeight: -lowestPoint(solid, rotation, settings.puffiness),
+    restHeight: reach.down,
     pose,
     settings,
     light: [Math.cos(lightAngle), -Math.sin(lightAngle)],
@@ -113,6 +115,7 @@ export function figureOf({ character, finish, pose, settings }: Subject, pixels:
     markingPaint: markingPaint(character, markingColor()),
     blush: unit(hasPatch || tone.l > 0.76 ? oklchRgb(0.72, 0.15, 12) : oklchRgb(0.79, 0.115, 10)),
   };
+  return { ...figure, ...fitted(figure, reach) };
 
   function markingColor(): PatchColor {
     if (hasDarkMarkings) return "dark";
@@ -139,15 +142,6 @@ export function rotationOf(yaw: number, pitch: number, tilt: number) {
     row[0] * cosTilt - cosYaw * sinTilt, row[1] * cosTilt, row[2] * cosTilt - sinYaw * sinTilt,
     -sinYaw * cosPitch, sinPitch, cosYaw * cosPitch,
   ];
-}
-
-function lowestPoint({ extremes, middle }: Solid, rotation: readonly number[], puffiness: number) {
-  let lowest = 0;
-  for (let i = 0; i < extremes.length; i += 3) {
-    const y = rotation[3]! * extremes[i]! + rotation[4]! * (extremes[i + 1]! - middle) + rotation[5]! * extremes[i + 2]! * puffiness;
-    lowest = Math.min(lowest, y);
-  }
-  return lowest;
 }
 
 function placeEyes(character: Character, pose: Pose, settings: Settings, layout: Layout, isLow: boolean): Figure["eyes"] {

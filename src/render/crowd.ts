@@ -78,8 +78,10 @@ function drawStills(parts: readonly Part[]) {
   return true;
 }
 
-function drawStill({ context, character, finish, settings, pose }: Part, { renderPixels }: PixelsModule) {
+function drawStill(part: Part, { renderPixels }: PixelsModule) {
+  const { context, character, finish, settings } = part;
   const size = context.canvas.width;
+  const { pose } = figureOf(part, size);
   const key = `${size}/${finish}/${JSON.stringify(settings)}`;
   let still = stills.get(character);
   if (still?.key !== key) {

@@ -22,7 +22,7 @@ function* build(body: BodyName, detail: Detail): Slices<Solid> {
   const layout = layoutOf(body);
   const field = fields.get(body) ?? (layout.turned ? turn({ ...layout, turned: layout.turned }) : yield* inflate(layout));
   fields.set(body, field);
-  return { field, ...(yield* meshOf(field, details[detail], layout.hem)) };
+  return { field, ...(yield* meshOf(field, details[detail], layout)) };
 }
 
 export function solidOf(body: BodyName, pixels: number): Solid {
