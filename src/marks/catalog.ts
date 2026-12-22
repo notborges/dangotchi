@@ -1,8 +1,8 @@
 import { clamp, smoothstep } from "../math";
 import { speechAt } from "../motion/speech";
-import { forms } from "./forms";
+import { forms, type MarkForm } from "./forms";
 import type { MarkName } from "./mark";
-import type { Circle, MarkForm } from "./mesh";
+import type { Circle } from "./mesh";
 
 /** Where one solid of a mark is, from the mark's own middle with y pointing up. Angles are in radians. */
 export interface Part {
@@ -26,8 +26,6 @@ interface Moment {
   side: 1 | -1;
   /** There are few pixels, so fewer and larger solids read better. */
   isSmall: boolean;
-  /** How far the edge of the head has moved out after sliding down it, from 0 to 1. */
-  edgeAt(slid: number): number;
 }
 
 export interface Mark {
@@ -35,8 +33,8 @@ export interface Mark {
   room: readonly Circle[];
   /** Where it would rather be, seen from the face: 0 is beside it and 90 above it, and more than 90 is on its other side. */
   toward: number;
-  /** Runs down the side of the head instead of floating next to it, and stands out from it by its colour. */
-  slides?: boolean;
+  /** Runs down along the edge of the head instead of staying in one place: how far it is by now, from 0 to 1. */
+  slidAt?(seconds: number): number;
   /** Left out where there are too few pixels for it. */
   isExtra?: boolean;
   play(moment: Moment): Part[];
@@ -57,7 +55,7 @@ const cycle = (seconds: number, period: number) => (seconds / period) % 1;
 const PUFF_SECONDS = 2.2;
 /** Puffs rise from the head, and the cloud swells a little with each one it takes in. */
 const thought: Mark = {
-  room: [[-13, -1, 13], [0, 3, 17], [13, -1, 13], [-15, -19, 6], [-22, -27, 4]],
+  room: [[-13, -1, 13], [0, 3, 17], [13, -1, 13], [-14, -20, 6], [-24, -29, 4]],
   toward: 62,
   play(moment) {
     const { seconds, side } = moment;
@@ -65,9 +63,9 @@ const thought: Mark = {
       const t = cycle(seconds + ahead * PUFF_SECONDS, PUFF_SECONDS);
       return {
         form: forms.puff,
-        x: side * (-24 + 14 * t),
-        y: -29 + 19 * t,
-        size: popped(moment) * (0.5 + 0.6 * t) * smoothstep(0, 0.14, t),
+        x: side * (-25.5 + 14.5 * t),
+        y: -29.5 + 12 * t,
+        size: popped(moment) * (0.42 + 0.52 * t) * smoothstep(0, 0.14, t) * smoothstep(1, 0.84, t),
       };
     });
     const sinceFed = cycle(seconds, PUFF_SECONDS / 2);
@@ -88,7 +86,7 @@ const thought: Mark = {
 };
 
 const question: Mark = {
-  room: [[0, 10, 15.5], [0, -8, 7], [0, -18.5, 6.5]],
+  room: [[0, 10, 15.5], [0, -8, 7], [0, -19.2, 6.4]],
   toward: 48,
   play(moment) {
     const { seconds, side } = moment;
@@ -96,14 +94,14 @@ const question: Mark = {
     const tilt = side * 0.12 + wave(seconds, 3.1) * 0.09 + shaken(seconds - 0.1, 15, 5) * 0.3;
     const size = popped(moment);
     return [
-      { isStroke: true, form: forms.point, x: 0, y: -18.5 * size + Math.max(0, bob) * 1.5, size: popped(moment, 0.09) },
+      { isStroke: true, form: forms.point, x: 0, y: -19.2 * size + Math.max(0, bob) * 1.5, size: popped(moment, 0.09) },
       { isStroke: true, form: forms.hook, x: 0, y: bob * 1.6, size, tilt, turn: wave(seconds, 4.4) * 0.4, stretch: 1 + shaken(seconds - 0.14, 19, 7) * 0.12 },
     ];
   },
 };
 
 const exclamation: Mark = {
-  room: [[0, 11, 8], [0, 0, 7], [0, -17, 6.5]],
+  room: [[0, 11, 8], [0, 0, 7], [0, -19.4, 6.4]],
   toward: 55,
   play(moment) {
     const { seconds, side } = moment;
@@ -111,7 +109,7 @@ const exclamation: Mark = {
     const size = popped(moment);
     const hop = Math.abs(shaken(seconds - 0.08, 13, 4)) * 5;
     return [
-      { isStroke: true, form: forms.point, x: Math.sin(tilt) * -17.5, y: -17.5 * size, size: popped(moment, 0.07) },
+      { isStroke: true, form: forms.point, x: Math.sin(tilt) * -19.4 * size, y: Math.cos(tilt) * -19.4 * size, size: popped(moment, 0.07) },
       { isStroke: true, form: forms.stroke, x: 0, y: hop, size, tilt, stretch: 1 + shaken(seconds, 22, 6) * 0.2 },
     ];
   },
@@ -127,7 +125,7 @@ const snooze: Mark = {
       const age = seconds - (order * SNOOZE_PERIOD) / 2;
       if (age < 0) return [];
       const t = cycle(age, SNOOZE_PERIOD);
-      const size = (isSmall ? 0.7 + 0.45 * t : 0.36 + 0.68 * t) * smoothstep(0, 0.12, t);
+      const size = (isSmall ? 0.6 + 0.4 * t : 0.36 + 0.68 * t) * smoothstep(0, 0.12, t);
       return [
         {
           form: forms.z,
@@ -165,23 +163,22 @@ const sparkle = (toward: number, scale: number, delay: number, isExtra = false):
 });
 
 const DRIP_PERIOD = 1.9;
-export const SLIDE_LENGTH = 27;
+const DROP_SIZE = 0.86;
 const sweat: Mark = {
-  room: [[0, 0, 8.6], [0, 10, 6]],
-  toward: 180,
-  slides: true,
+  room: [[0, 0, 8.8 * DROP_SIZE], [0, 8 * DROP_SIZE, 6 * DROP_SIZE], [0, 17 * DROP_SIZE, 2.8 * DROP_SIZE]],
+  toward: 0,
+  slidAt: (seconds) => smoothstep(0.24, 0.95, cycle(seconds, DRIP_PERIOD)),
   play(moment) {
-    const { seconds, edgeAt } = moment;
-    const t = cycle(seconds, DRIP_PERIOD);
-    const slid = smoothstep(0.24, 0.95, t);
+    const t = cycle(moment.seconds, DRIP_PERIOD);
+    const seconds = t * DRIP_PERIOD;
     const speed = Math.sin(Math.PI * clamp((t - 0.24) / 0.71, 0, 1));
     return [
       {
         form: forms.drop,
-        x: edgeAt(slid),
-        y: -slid * SLIDE_LENGTH,
-        size: popped({ ...moment, seconds: t * DRIP_PERIOD }) * smoothstep(1, 0.86, t),
-        stretch: 1 + speed * 0.14 + shaken(t * DRIP_PERIOD - 0.1, 20, 7) * 0.12,
+        x: 0,
+        y: 0,
+        size: DROP_SIZE * popped({ ...moment, seconds }) * smoothstep(1, 0.86, t),
+        stretch: 1 + speed * 0.14 + shaken(seconds - 0.1, 20, 7) * 0.12,
       },
     ];
   },

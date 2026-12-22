@@ -2,11 +2,12 @@ import { FLOOR, FRAME } from "../bodies/layout";
 import { traitsOf } from "../finishes";
 import { NO_JOINT, rotationOf, type Figure, type Piece, type Subject } from "../render/figure";
 import { PLACED, placer } from "../render/placement";
-import { clearanceFor, eyesOf } from "./clearance";
+import { besideBody, clearanceFor, eyesOf } from "./clearance";
 import { markColors, type MarkColors } from "./colors";
+import { meshFor } from "./forms";
 import { FORM_SCALE, type Circle } from "./mesh";
 import { marks, type Part } from "./catalog";
-import { edgeAt, spotFor, type Spot } from "./spots";
+import { spotFor, type Spot } from "./spots";
 
 export interface MarkPiece extends Piece {
   /** Drawn as one flat stroke in its eye colour, like the eyes. */
@@ -14,11 +15,13 @@ export interface MarkPiece extends Piece {
 }
 
 const NONE: readonly MarkPiece[] = [];
-/** How much of the body's tilt a mark takes over. */
+/** How much of the body's tilt a mark takes over, unless it has to stay along its edge. */
 const TILT_SHARE = 0.6;
 /** A mark with nowhere left to go gets smaller by its own size for every so many units it would cover of an eye. */
 const SQUEEZE = 20;
 const SMALLEST_SQUEEZED = 0.4;
+/** Between the head, however it is turned and squashed, and what runs down along it. */
+const AIR_BESIDE = 1.5;
 const FEW_PIXELS = 72;
 const VERY_FEW_PIXELS = 44;
 const GROWTH = 1.15;
@@ -34,24 +37,24 @@ export function marksOf(subject: Subject, figure: Figure, pixels: number): reado
   const { pose, character } = subject;
   if (!subject.marks || !pose.mark || pose.mark.presence <= 0) return NONE;
   const { name, seconds, presence, speechTime } = pose.mark;
-  const { body } = character;
+  const { body, side } = character;
   const isSmall = pixels < FEW_PIXELS;
   const growth = pixels < VERY_FEW_PIXELS ? MOST_GROWTH : isSmall ? GROWTH : 1;
   const eyes = eyesOf(figure);
   return marks[name].flatMap((mark) => {
-    const side = mark.slides ? (character.side > 0 ? -1 : 1) : character.side;
     if (isSmall && mark.isExtra) return [];
-    const look = lookOf(figure, markColors(figure, character, mark.slides === true));
-    const spot = spotFor(mark, body, side, growth);
+    const look = lookOf(figure, markColors(figure, character));
+    const spot = spotFor(mark, body, side, growth, seconds);
     const parts = mark
-      .play({ seconds, presence, speechTime, side, isSmall, edgeAt: (slid) => edgeAt(spot, slid) })
+      .play({ seconds, presence, speechTime, side, isSmall })
       .filter(({ size, opacity = 1 }) => size > 0.01 && opacity > 0.01);
-    const place = carried(spot, figure);
+    if (parts.length === 0) return [];
+    const resting = carried(spot, figure, mark.slidAt ? 1 : TILT_SHARE);
+    const place = mark.slidAt ? moved(resting, besideBody(covered(parts, resting, growth), figure, AIR_BESIDE)) : resting;
     const { stillCovered } = clearanceFor(covered(parts, place, growth), eyes);
     const size = growth * Math.max(SMALLEST_SQUEEZED, 1 - stillCovered / SQUEEZE);
-    const move = clearanceFor(covered(parts, place, size), eyes);
-    const cleared = { ...place, x: place.x + move.x, y: place.y - move.y };
-    return parts.map((part) => pieceOf(part, cleared, size, look));
+    const cleared = moved(place, clearanceFor(covered(parts, place, size), eyes));
+    return parts.map((part) => pieceOf(part, cleared, size, look, pixels));
   });
 }
 
@@ -61,10 +64,12 @@ interface Place {
   angle: number;
 }
 
+const moved = (place: Place, { x, y }: { x: number; y: number }): Place => ({ ...place, x: place.x + x, y: place.y - y });
+
 /** Follows the head as it leans, stretches and jumps. */
-function carried(spot: Spot, figure: Figure): Place {
+function carried(spot: Spot, figure: Figure, tiltShare: number): Place {
   const { pose, solid } = figure;
-  const tilt = Math.sin((pose.tilt * Math.PI) / 180) * TILT_SHARE;
+  const tilt = Math.sin((pose.tilt * Math.PI) / 180) * tiltShare;
   const upright = { ...figure, rotation: rotationOf(0, 0, tilt), restHeight: solid.middle, joint: NO_JOINT };
   const out = new Float64Array(PLACED.size);
   placer(upright, FRAME)([spot.x, spot.y, 0], [0, 1, 0], 0, out, 0);
@@ -105,11 +110,11 @@ function lookOf(figure: Figure, colors: MarkColors): Piece {
   };
 }
 
-function pieceOf({ form, x, y, size, tilt = 0, turn = 0, stretch = 1, opacity = 1, isStroke = false }: Part, place: Place, growth: number, look: Piece): MarkPiece {
+function pieceOf({ form, x, y, size, tilt = 0, turn = 0, stretch = 1, opacity = 1, isStroke = false }: Part, place: Place, growth: number, look: Piece, pixels: number): MarkPiece {
   const [dx, dy] = turned(x * growth, y * growth, place.angle);
   return {
     ...look,
-    solid: form,
+    solid: meshFor(form, pixels),
     isStroke: isStroke && look.finish === "outline",
     opacity,
     rotation: rotationOf(turn, 0, tilt + place.angle),

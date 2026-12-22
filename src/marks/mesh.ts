@@ -1,139 +1,107 @@
-import type { Form } from "../bodies/mesh";
-import type { Vec3 } from "../math";
+import { VERTEX_SIZE, type Form } from "../bodies/mesh";
+import type { Solid } from "./solids";
 
 export type Circle = readonly [x: number, y: number, radius: number];
 
-/** A solid seen from the front is covered by its circles, which are in units of the frame with y pointing up. */
-export interface MarkForm extends Form {
-  circles: readonly Circle[];
-}
-
-export type Path = readonly (readonly [x: number, y: number])[];
-
 /** Forms are made this much larger than they are shown, so light falls on them the way it does on a whole body. */
 export const FORM_SCALE = 3;
-const SIDES = 20;
-const CAP_RINGS = 6;
+/** Cubes are left out in blocks this wide where the skin is nowhere near. */
+const BLOCK = 4;
+const PROBE = 0.02;
+const PROJECTIONS = 2;
 
-interface Ring {
-  x: number;
-  y: number;
-  /** Which way the path runs here. */
-  along: readonly [x: number, y: number];
-  radius: number;
-  /** How far its skin leans back along the path, in radians. */
-  slant: number;
-}
+/** Surface nets: one vertex in every cube the skin crosses, moved onto the true skin. The circles say where to look. */
+export function meshOf(solid: Solid, circles: readonly Circle[], cube: number): Form {
+  const reach = (sizeOf: (circle: Circle) => number) => Math.max(...circles.map(sizeOf)) + cube * 2.37;
+  const left = -reach(([x, , radius]) => radius - x);
+  const bottom = -reach(([, y, radius]) => radius - y);
+  const back = -reach(([, , radius]) => radius);
+  const columns = Math.ceil((reach(([x, , radius]) => x + radius) - left) / cube) + 1;
+  const rows = Math.ceil((reach(([, y, radius]) => y + radius) - bottom) / cube) + 1;
+  const layers = Math.ceil((-2 * back) / cube) + 1;
+  const strides = [1, columns, columns * rows] as const;
 
-/** What a ball leaves behind when it follows a path, changing size on the way if `radius` is a function from 0 to 1. */
-export function tube(path: Path, radius: number | ((along: number) => number)): MarkForm {
-  const radiusAt = typeof radius === "number" ? () => radius : radius;
-  const last = path.length - 1;
-  const lengths = [0];
-  for (let i = 1; i <= last; i++) lengths.push(lengths[i - 1]! + Math.hypot(path[i]![0] - path[i - 1]![0], path[i]![1] - path[i - 1]![1]));
-  const total = lengths[last]! || 1;
-
-  const ringAt = (i: number): Ring => {
-    const before = Math.max(0, i - 1);
-    const after = Math.min(last, i + 1);
-    const step = Math.hypot(path[after]![0] - path[before]![0], path[after]![1] - path[before]![1]);
-    const change = step ? (radiusAt(lengths[after]! / total) - radiusAt(lengths[before]! / total)) / (lengths[after]! - lengths[before]!) : 0;
-    return {
-      x: path[i]![0],
-      y: path[i]![1],
-      along: step ? [(path[after]![0] - path[before]![0]) / step, (path[after]![1] - path[before]![1]) / step] : [1, 0],
-      radius: radiusAt(lengths[i]! / total),
-      slant: Math.asin(change),
-    };
-  };
-  const rings = path.map((_, i) => ringAt(i));
-  const cap = (ring: Ring, end: 1 | -1) =>
-    Array.from({ length: CAP_RINGS }, (_, i) => ({ ...ring, slant: ring.slant + (-end * Math.PI * 0.5 - ring.slant) * ((i + 1) / CAP_RINGS) }));
-  const mesh = wrap([...cap(rings[0]!, -1).reverse(), ...rings, ...cap(rings[last]!, 1)], SIDES, ({ x, y, along, radius: size, slant }, turn) => {
-    const across = Math.cos(slant) * Math.cos(turn);
-    const back = -Math.sin(slant);
-    const normal: Vec3 = [-along[1] * across + along[0] * back, along[0] * across + along[1] * back, Math.cos(slant) * Math.sin(turn)];
-    return { point: [x + normal[0] * size, y + normal[1] * size, normal[2] * size], normal };
-  });
-  return { ...mesh, circles: rings.map(({ x, y, radius: size }) => [x, y, size]) };
-}
-
-const PUFF_SIDES = 48;
-const PUFF_RINGS = 12;
-const NUDGE = 1e-3;
-
-/** A flat outline around the middle, blown up until it is `depth` thick on either side. */
-export function puff(outline: (angle: number) => number, depth: number): MarkForm {
-  const pointAt = (up: number, angle: number): Vec3 => {
-    const reach = outline(angle) * Math.cos(up);
-    return [reach * Math.cos(angle), reach * Math.sin(angle), depth * Math.sin(up)];
-  };
-  const heights = Array.from({ length: PUFF_RINGS + 1 }, (_, i) => (i / PUFF_RINGS - 0.5) * Math.PI);
-  const mesh = wrap(heights, PUFF_SIDES, (up, angle) => {
-    const point = pointAt(up, angle);
-    if (Math.abs(up) > 1.57) return { point, normal: [0, 0, Math.sign(up)] };
-    const a = pointAt(up + NUDGE, angle);
-    const b = pointAt(up, angle + NUDGE);
-    const [ax, ay, az] = [a[0] - point[0], a[1] - point[1], a[2] - point[2]];
-    const [bx, by, bz] = [b[0] - point[0], b[1] - point[1], b[2] - point[2]];
-    const normal: Vec3 = [by * az - bz * ay, bz * ax - bx * az, bx * ay - by * ax];
-    const length = Math.hypot(...normal);
-    return { point, normal: [normal[0] / length, normal[1] / length, normal[2] / length] };
-  });
-  return { ...mesh, circles: [[0, 0, outline(0)]] };
-}
-
-export type Ball = readonly [x: number, y: number, z: number, radius: number];
-const BLOB_SIDES = 72;
-const BLOB_RINGS = 36;
-/** How softly the balls run into each other. */
-const BLOB_FILLET = 1.1;
-
-/** Balls grown together into one solid, like a cloud. All of them have to cover the middle. */
-export function blob(balls: readonly Ball[]): MarkForm {
-  const heights = Array.from({ length: BLOB_RINGS + 1 }, (_, i) => (i / BLOB_RINGS - 0.5) * Math.PI);
-  const mesh = wrap(heights, BLOB_SIDES, (up, angle) => {
-    const direction: Vec3 = [Math.cos(up) * Math.cos(angle), Math.cos(up) * Math.sin(angle), Math.sin(up)];
-    const sum: Vec3 = [0, 0, 0];
-    const reaches = balls.map(([x, y, z, radius]) => {
-      const along = direction[0] * x + direction[1] * y + direction[2] * z;
-      return along + Math.sqrt(Math.max(0, along ** 2 + radius ** 2 - x ** 2 - y ** 2 - z ** 2));
-    });
-    const furthest = Math.max(...reaches);
-    let total = 0;
-    balls.forEach(([x, y, z, radius], i) => {
-      const reach = reaches[i]!;
-      const share = Math.exp((reach - furthest) / BLOB_FILLET);
-      total += share;
-      sum[0] += (share * (direction[0] * reach - x)) / radius;
-      sum[1] += (share * (direction[1] * reach - y)) / radius;
-      sum[2] += (share * (direction[2] * reach - z)) / radius;
-    });
-    const reach = furthest + Math.log(total) * BLOB_FILLET;
-    const length = Math.hypot(...sum);
-    return {
-      point: [direction[0] * reach, direction[1] * reach, direction[2] * reach],
-      normal: [sum[0] / length, sum[1] / length, sum[2] / length],
-    };
-  });
-  return { ...mesh, circles: balls.map(([x, y, , radius]) => [x, y, radius]) };
-}
-
-/** Lays a grid over something round: one row for each of `rows`, and `sides` columns all the way around. */
-function wrap<Row>(rows: readonly Row[], sides: number, at: (row: Row, turn: number) => { point: Vec3; normal: Vec3 }): Form {
-  const vertices: number[] = [];
-  for (const row of rows) {
-    for (let side = 0; side < sides; side++) {
-      const { point, normal } = at(row, (side / sides) * 2 * Math.PI);
-      vertices.push(point[0] * FORM_SCALE, point[1] * FORM_SCALE, point[2] * FORM_SCALE, ...normal);
+  const distances = new Float32Array(columns * rows * layers);
+  for (let k0 = 0; k0 < layers; k0 += BLOCK) {
+    for (let j0 = 0; j0 < rows; j0 += BLOCK) {
+      for (let i0 = 0; i0 < columns; i0 += BLOCK) {
+        const half = (BLOCK - 1) / 2;
+        const middle = solid(left + (i0 + half) * cube, bottom + (j0 + half) * cube, back + (k0 + half) * cube);
+        const isFar = Math.abs(middle) > BLOCK * cube * 1.5;
+        for (let k = k0; k < Math.min(layers, k0 + BLOCK); k++) {
+          for (let j = j0; j < Math.min(rows, j0 + BLOCK); j++) {
+            for (let i = i0; i < Math.min(columns, i0 + BLOCK); i++) {
+              distances[(k * rows + j) * columns + i] = isFar ? middle : solid(left + i * cube, bottom + j * cube, back + k * cube);
+            }
+          }
+        }
+      }
     }
   }
+
+  const slope = [0, 0, 0] as [number, number, number];
+  const findSlope = (x: number, y: number, z: number) => {
+    slope[0] = (solid(x + PROBE, y, z) - solid(x - PROBE, y, z)) / (2 * PROBE);
+    slope[1] = (solid(x, y + PROBE, z) - solid(x, y - PROBE, z)) / (2 * PROBE);
+    slope[2] = (solid(x, y, z + PROBE) - solid(x, y, z - PROBE)) / (2 * PROBE);
+  };
+
+  const vertexAt = new Int32Array(distances.length).fill(-1);
+  const vertices: number[] = [];
+  for (let k = 0; k < layers - 1; k++) {
+    for (let j = 0; j < rows - 1; j++) {
+      for (let i = 0; i < columns - 1; i++) {
+        const o = (k * rows + j) * columns + i;
+        const cornerAt = (a: number) => distances[o + (a & 1) + ((a >> 1) & 1) * columns + (a >> 2) * strides[2]]!;
+        const isOutside = cornerAt(0) > 0;
+        let isCrossed = false;
+        for (let a = 1; a < 8 && !isCrossed; a++) isCrossed = cornerAt(a) > 0 !== isOutside;
+        if (!isCrossed) continue;
+
+        const sum = [0, 0, 0];
+        let crossings = 0;
+        for (let a = 0; a < 8; a++) {
+          for (let axis = 0; axis < 3; axis++) {
+            const b = a | (1 << axis);
+            if (b === a || cornerAt(a) > 0 === cornerAt(b) > 0) continue;
+            const t = cornerAt(a) / (cornerAt(a) - cornerAt(b));
+            for (let to = 0; to < 3; to++) sum[to]! += ((a >> to) & 1) + (to === axis ? t : 0);
+            crossings++;
+          }
+        }
+        let x = left + (i + sum[0]! / crossings) * cube;
+        let y = bottom + (j + sum[1]! / crossings) * cube;
+        let z = back + (k + sum[2]! / crossings) * cube;
+        for (let step = 0; step < PROJECTIONS; step++) {
+          findSlope(x, y, z);
+          const move = solid(x, y, z) / (slope[0] ** 2 + slope[1] ** 2 + slope[2] ** 2);
+          x -= move * slope[0];
+          y -= move * slope[1];
+          z -= move * slope[2];
+        }
+        findSlope(x, y, z);
+        const length = Math.hypot(...slope);
+        vertexAt[o] = vertices.length / VERTEX_SIZE;
+        vertices.push(x * FORM_SCALE, y * FORM_SCALE, z * FORM_SCALE, slope[0] / length, slope[1] / length, slope[2] / length);
+      }
+    }
+  }
+
   const triangles: number[] = [];
-  for (let row = 0; row < rows.length - 1; row++) {
-    for (let side = 0; side < sides; side++) {
-      const next = (side + 1) % sides;
-      const [a, b, c, d] = [row * sides + side, row * sides + next, (row + 1) * sides + side, (row + 1) * sides + next];
-      triangles.push(a, b, d, a, d, c);
+  for (let k = 1; k < layers - 1; k++) {
+    for (let j = 1; j < rows - 1; j++) {
+      for (let i = 1; i < columns - 1; i++) {
+        const o = (k * rows + j) * columns + i;
+        const isOutside = distances[o]! > 0;
+        for (let axis = 0; axis < 3; axis++) {
+          if (distances[o + strides[axis]!]! > 0 === isOutside) continue;
+          const p = strides[(axis + 1) % 3]!;
+          const q = strides[(axis + 2) % 3]!;
+          const [a, b, c, d] = [vertexAt[o]!, vertexAt[o - p]!, vertexAt[o - p - q]!, vertexAt[o - q]!];
+          if (isOutside) triangles.push(a, c, b, a, d, c);
+          else triangles.push(a, b, c, a, c, d);
+        }
+      }
     }
   }
   return { vertices: new Float32Array(vertices), triangles: new Uint16Array(triangles), middle: 0 };
